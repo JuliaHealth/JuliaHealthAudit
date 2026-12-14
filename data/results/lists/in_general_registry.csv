@@ -12,13 +12,14 @@ DiagnosisClassification.jl,OHDSIAPI.jl
 EHRAuthentication.jl,OMOPCDMFeasibility.jl
 FHIRClient.jl,OMOPCDMPathways.jl
 FHIRClientJSON.jl,PubMedMiner.jl
-FHIRClientXML.jl,Thunderbolt.jl
-HealthBase.jl,WrapperITKIO.jl
-HealthMLBase.jl,
+FHIRClientXML.jl,Pulseq.jl
+HealthBase.jl,Thunderbolt.jl
+HealthMLBase.jl,WrapperITKIO.jl
 HealthSampleData.jl,
 ICD_GEMs.jl,
 ITKIOWrapper.jl,
 KomaMRI.jl,
+MRISequenceBuildingBlocks.jl,
 MedEval3D.jl,
 MedEye3d.jl,
 MedImages.jl,

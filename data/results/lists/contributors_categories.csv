@@ -1,49 +1,36 @@
 core,regular,occasional,one_time
-Adam Wysokiński,BCBI Bot,AaronGhost,
-Carlos Castillo Passi,David Müller-Widmann,Abdelrahman Fathy (Tee),
-Dilum Aluthge,Dennis Ogiermann,AbdulazizAhmed,
-Jacob S. Zelko,Jan Zubik,Adam Brewster,
-Jakub Mitura,Jay-sanjay,Anshul Singhvi,
-Kosuri Indu,Julia TagBot,Ashlin Harris,
-Pablo Villacorta Aylagas,Maria Isabel Restrepo,Ben Russert,
-beorostica,Mary McGrath,Carlo Baldassi,
-,Night-Glimmers,Christopher Rackauckas,
-,Param Thakkar,Curt Corum,
-,Paul Stey,Dale-Black,
-,Stockless,David Smith,
-,Zaki A.,Esraa,
-,bors[bot],Farida Abdelazeez,
-,dependabot[bot],Filipe Chichorro,
-,github-actions[bot],François de Kermenguy,
-,rkierulf,Fredrik Ekre,
-,yolhan mannes,Guillermo Sahonero Alvarez,
-,,Hetarth Shah,
-,,Ian,
-,,Interdisciplinary Physics Team (InPhyT),
-,,Isaiah Norton,
-,,Jan Weidner,
-,,Jason Katz,
-,,Jeff Bezanson,
-,,José Bayoán Santiago Calderón,
-,,Kareem,
-,,Keno Fischer,
-,,Krishna Bhogaonker,
-,,Kushal Trivedi,
+Adam Wysokiński,Anvika Singhal,AaronGhost,Alexander R Toews
+Carlos Castillo Passi,Bhavya Goyal,Abdelrahman Fathy (Tee),Anshul Singhvi
+Dilum Aluthge,David Müller-Widmann,AbdulazizAhmed,Carlo Baldassi
+Jacob S. Zelko,Dennis Ogiermann,Adam Brewster,Christopher Rackauckas
+Jakub Mitura,Div,Alya Kurt,Dale Black
+Kosuri Indu,Jan Zubik,Arthur Allilaire,David Smith
+Pablo Villacorta Aylagas,Jay-sanjay,Ashlin Harris,David Wei
+beorostica,Kareem,Ben Russert,Filipe Chichorro
+,Maria Isabel Restrepo,Charles McGrath,Keno Fischer
+,Mary McGrath,Curt Corum,Logan Kilpatrick 
+,Param Thakkar,Esraa,MayanK 
+,Paul Stey,Farida Abdelazeez,MichelaRocchetti
+,Stockless,François de Kermenguy,Nicole Epp
+,Zaki A.,Guillermo Sahonero Alvarez,Niklas Hackelberg
+,islaDream,Hetarth Shah,Oscar Smith
+,rkierulf,Ian,Pablo Irarrazaval
+,yolhan mannes,Interdisciplinary Physics Team (InPhyT),Ritesh Bhirud
+,,Isaiah Norton,Tim Besard
+,,Jan Warnking,Utku Yılmaz
+,,Jan Weidner,calberolalopez
+,,Jason Katz,dublinsubway
+,,Jeff Bezanson,gabuzi
+,,Krishna Bhogaonker,hhaensel
+,,Kushal Trivedi,jeleclaire
 ,,Kyle Beggs,
-,,Logan Kilpatrick ,
 ,,Marija Gijic,
 ,,Mateusz Baran,
-,,MichelaRocchetti,
 ,,Mounika Thakkallapally,
 ,,Muskan121622,
-,,Nicole Epp,
-,,Niklas Hackelberg,
-,,Oscar Smith,
-,,Pablo Irarrazaval,
 ,,Pietro Monticone,
-,,Rasmus Jepsen,
-,,Ritesh Bhirud,
 ,,Rupali Patel,
+,,Saumya Singh,
 ,,Simon,
 ,,Simon Kornblith,
 ,,Stefan Karpinski,
@@ -52,12 +39,7 @@ beorostica,Mary McGrath,Carlo Baldassi,
 ,,Tino Rodríguez,
 ,,Tony Kelman,
 ,,Vaibhav Dixit,
-,,Victor Saase,
 ,,aTrotier,
-,,calberolalopez,
-,,dublinsubway,
-,,fossabot,
-,,gabuzi,
-,,google-labs-jules[bot],
+,,harshitchand998-ai,
 ,,jagiellonczyk14,
 ,,ultradian,

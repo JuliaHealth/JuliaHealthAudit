@@ -1,11 +1,11 @@
 package_or_repo,active_maintainers_list
 ARules.jl,
 BioMedQuery.jl,
-BlindingIndex.jl,
+BlindingIndex.jl,AdamWysokinski; SAUMYARSH
 BloodFlowTrixi.jl,yolhan83
 CAOS.jl,
 CTakesParser.jl,
-CloToP.jl,AdamWysokinski
+CloToP.jl,
 DICOM.jl,
 DICOMClient.jl,
 DICOMTree.jl,
@@ -18,44 +18,50 @@ FHIRClientXML.jl,
 GitHubAnalytics.jl,
 HealthBase.jl,
 HealthDash.jl,kosuri-indu
-HealthLLM.jl,ParamThakkar123; TheCedarPrince
+HealthLLM.jl,harshitchand998-ai; ParamThakkar123; SAUMYARSH
 HealthMLBase.jl,
-HealthSampleData.jl,ParamThakkar123
+HealthSampleData.jl,
 ICD_GEMs.jl,
-IPUMS.jl,00krishna; TheCedarPrince; riteshbhirud
+IPUMS.jl,
 ITKIOWrapp.jl,
 ITKIOWrapper.jl,
-KomaMRI.jl,KookiesNKareem; cncastillo; kosuri-indu; pvillacorta
+KomaMRI.jl,cncastillo; pvillacorta
+MRISequenceBuildingBlocks.jl,cncastillo; mcgrathcm
 MTIWrapper.jl,
-MedEval3D.jl,
-MedEye3d.jl,
-MedImages.jl,Muskan121622; jakubMitura14
-MedPipe3D.jl,Esraa-Hassan0; KushalTrivedi19032005; Muskan121622; jakubMitura14
+MedEval3D.jl,BhavyaQuantDeveloper; divingdiv; islaDream
+MedEye3d.jl,BhavyaQuantDeveloper; divingdiv; islaDream
+MedImages.jl,BhavyaQuantDeveloper; divingdiv; islaDream; jakubMitura14
+MedPipe3D.jl,BhavyaQuantDeveloper
 NCEI.jl,
-NeuroAnalyzer.jl,AdamWysokinski
+NeuroAnalyzer.jl,
 OHDSIAPI.jl,
 OMOPCDMCohortCreator.jl,
 OMOPCDMDatabaseConnector.jl,
-OMOPCDMFeasibility.jl,kosuri-indu
+OMOPCDMFeasibility.jl,
 OMOPCDMPathways.jl,
-OMOPCommonDataModel.jl,kosuri-indu
+OMOPCommonDataModel.jl,
 OMOPVocabMapper.jl,
 PharmaceuticalClassification.jl,
-PubChemCrawler.jl,
+PubChemCrawler.jl,hhaensel; kosuri-indu; timholy
 PubMedMiner.jl,
+Pulseq.jl,cncastillo
 SMARTAppLaunch.jl,
 SMARTBackendServices.jl,
-Thunderbolt.jl,Abdelrahman912; kosuri-indu; oscardssmith; termi-official
+Thunderbolt.jl,AbdAlazezAhmed; termi-official
 WrapperITKIO.jl,
 EpiJ,
+JuliaHealth2026BountyProgram,cncastillo
 JuliaHealthAudit,kosuri-indu
-JuliaHealthEcosystemPaper,TheCedarPrince; kosuri-indu
-JuliaHealthLLM,ParamThakkar123; TheCedarPrince
+JuliaHealthEcosystemPaper,
+JuliaHealthLLM,
 JuliaHealthWebsiteOld,
-JuliaHealthZoo,kosuri-indu
+JuliaHealthZoo,
+JuliaLifeSciences,cncastillo; jeleclaire
+KomaMRIPhantoms,cncastillo; KookiesNKareem
 MedPipe3DTutorial,
 OMOPCDMMetrics,
 OMOPCDMPredictor,
 ObservationalHealthSubecosystemPaper,
-juliahealth.github.io,Hetarth02; divital-coder; kosuri-indu
+juliahealth.github.io,
 juliahealth.github.io-previews,
+komamripy,anvika-singhal; cncastillo

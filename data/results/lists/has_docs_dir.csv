@@ -7,10 +7,10 @@ DICOMClient.jl,DICOMTree.jl
 DateShifting.jl,ITKIOWrapp.jl
 DiagnosisClassification.jl,ITKIOWrapper.jl
 EHRAuthentication.jl,MTIWrapper.jl
-FHIRClient.jl,MedEval3D.jl
-FHIRClientJSON.jl,MedPipe3D.jl
-FHIRClientXML.jl,OMOPCDMDatabaseConnector.jl
-GitHubAnalytics.jl,PubMedMiner.jl
+FHIRClient.jl,MedPipe3D.jl
+FHIRClientJSON.jl,OMOPCDMDatabaseConnector.jl
+FHIRClientXML.jl,PubMedMiner.jl
+GitHubAnalytics.jl,Pulseq.jl
 HealthBase.jl,WrapperITKIO.jl
 HealthDash.jl,
 HealthLLM.jl,
@@ -19,6 +19,8 @@ HealthSampleData.jl,
 ICD_GEMs.jl,
 IPUMS.jl,
 KomaMRI.jl,
+MRISequenceBuildingBlocks.jl,
+MedEval3D.jl,
 MedEye3d.jl,
 MedImages.jl,
 NCEI.jl,

@@ -26,6 +26,7 @@ IPUMS.jl,https://github.com/JuliaHealth/IPUMS.jl
 ITKIOWrapp.jl,https://github.com/JuliaHealth/ITKIOWrapp.jl
 ITKIOWrapper.jl,https://github.com/JuliaHealth/ITKIOWrapper.jl
 KomaMRI.jl,https://github.com/JuliaHealth/KomaMRI.jl
+MRISequenceBuildingBlocks.jl,https://github.com/JuliaHealth/MRISequenceBuildingBlocks.jl
 MTIWrapper.jl,https://github.com/JuliaHealth/MTIWrapper.jl
 MedEval3D.jl,https://github.com/JuliaHealth/MedEval3D.jl
 MedEye3d.jl,https://github.com/JuliaHealth/MedEye3d.jl
@@ -43,6 +44,7 @@ OMOPVocabMapper.jl,https://github.com/JuliaHealth/OMOPVocabMapper.jl
 PharmaceuticalClassification.jl,https://github.com/JuliaHealth/PharmaceuticalClassification.jl
 PubChemCrawler.jl,https://github.com/JuliaHealth/PubChemCrawler.jl
 PubMedMiner.jl,https://github.com/JuliaHealth/PubMedMiner.jl
+Pulseq.jl,https://github.com/JuliaHealth/Pulseq.jl
 SMARTAppLaunch.jl,https://github.com/JuliaHealth/SMARTAppLaunch.jl
 SMARTBackendServices.jl,https://github.com/JuliaHealth/SMARTBackendServices.jl
 Thunderbolt.jl,https://github.com/JuliaHealth/Thunderbolt.jl

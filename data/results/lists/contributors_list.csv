@@ -1,12 +1,12 @@
 package_or_repo,human_contributors_list
 ARules.jl,paulstey; mcmcgrath13; DilumAluthge; mirestrepo
 BioMedQuery.jl,mirestrepo; mcmcgrath13; DilumAluthge; paulstey; ibacher; jasonk33; tkelman; nicoleepp
-BlindingIndex.jl,AdamWysokinski
-BloodFlowTrixi.jl,yolhan83
-CAOS.jl,jasonk33; DilumAluthge; paulstey
+BlindingIndex.jl,AdamWysokinski; SAUMYARSH
+BloodFlowTrixi.jl,yolhan83; kosuri-indu
+CAOS.jl,DilumAluthge; jasonk33; paulstey
 CTakesParser.jl,mirestrepo; DilumAluthge
 CloToP.jl,AdamWysokinski
-DICOM.jl,notZaki; DilumAluthge; vsaase; ihnorton; simonster; ultradian; mateuszbaran; JeffBezanson; AaronGhost; StefanKarpinski; adambrewster; jw3126; SimonDanisch; BenRussert; carlobaldassi; Dale-Black; davidssmith; Keno
+DICOM.jl,notZaki; DilumAluthge; ihnorton; simonster; ultradian; mateuszbaran; StefanKarpinski; AaronGhost; JeffBezanson; BenRussert; SimonDanisch; jw3126; adambrewster; carlobaldassi; Dale-Black; davidssmith; Keno
 DICOMClient.jl,DilumAluthge
 DICOMTree.jl,fdekerme
 DateShifting.jl,DilumAluthge
@@ -15,24 +15,25 @@ EHRAuthentication.jl,DilumAluthge; devmotion; Vaibhavdixit02
 FHIRClient.jl,DilumAluthge; devmotion
 FHIRClientJSON.jl,DilumAluthge
 FHIRClientXML.jl,DilumAluthge
-GitHubAnalytics.jl,divital-coder
+GitHubAnalytics.jl,divingdiv
 HealthBase.jl,DilumAluthge; TheCedarPrince; kosuri-indu
 HealthDash.jl,kosuri-indu
-HealthLLM.jl,ParamThakkar123; TheCedarPrince
+HealthLLM.jl,ParamThakkar123; harshitchand998-ai; SAUMYARSH; TheCedarPrince
 HealthMLBase.jl,DilumAluthge
 HealthSampleData.jl,TheCedarPrince; ParamThakkar123
 ICD_GEMs.jl,InterdisciplinaryPhysicsTeam; pitmonticone
 IPUMS.jl,TheCedarPrince; 00krishna; riteshbhirud
-ITKIOWrapp.jl,jakubMitura14; divital-coder
-ITKIOWrapper.jl,divital-coder; jakubMitura14
-KomaMRI.jl,cncastillo; pvillacorta; beorostica; Stockless; rkierulf; aTrotier; gsahonero; curtcorum; tinorodriguez; DilumAluthge; KookiesNKareem; kosuri-indu; TheCedarPrince; nHackel; pabloirarrazaval; thePlasm; calberolalopez; gabuzi
+ITKIOWrapp.jl,jakubMitura14; divingdiv
+ITKIOWrapper.jl,divingdiv; jakubMitura14
+KomaMRI.jl,cncastillo; pvillacorta; beorostica; Stockless; rkierulf; aTrotier; alyakurt; gsahonero; curtcorum; DilumAluthge; tinorodriguez; mcgrathcm; KookiesNKareem; kosuri-indu; JanWP; anvika-singhal; ArthurAllilaire; artoews; TheCedarPrince; Mxyank24; nHackel; pabloirarrazaval; maleadt; calberolalopez; gabuzi
+MRISequenceBuildingBlocks.jl,mcgrathcm; cncastillo
 MTIWrapper.jl,mirestrepo; DilumAluthge
-MedEval3D.jl,jakubMitura14; jagiellonczyk14; ParamThakkar123; rupalimits
-MedEye3d.jl,jakubMitura14; divital-coder; jagiellonczyk14
-MedImages.jl,jakubMitura14; divital-coder; Muskan121622; JanZubik
-MedPipe3D.jl,jakubMitura14; Esraa-Hassan0; MarijaGijic; Muskan121622; KushalTrivedi19032005; JanZubik
+MedEval3D.jl,jakubMitura14; jagiellonczyk14; ParamThakkar123; islaDream; rupalimits; BhavyaQuantDeveloper; divingdiv
+MedEye3d.jl,jakubMitura14; divingdiv; jagiellonczyk14; islaDream; BhavyaQuantDeveloper
+MedImages.jl,jakubMitura14; divingdiv; Muskan121622; islaDream; JanZubik; BhavyaQuantDeveloper
+MedPipe3D.jl,jakubMitura14; Esraa-Hassan0; MarijaGijic; Muskan121622; KushalTrivedi19032005; JanZubik; BhavyaQuantDeveloper
 NCEI.jl,Nosferican; fredrikekre
-NeuroAnalyzer.jl,AdamWysokinski; TheCedarPrince
+NeuroAnalyzer.jl,AdamWysokinski; kosuri-indu; TheCedarPrince
 OHDSIAPI.jl,TheCedarPrince; Farreeda; kosuri-indu
 OMOPCDMCohortCreator.jl,TheCedarPrince; Jay-sanjay; Farreeda; dublinsubway
 OMOPCDMDatabaseConnector.jl,TheCedarPrince
@@ -41,21 +42,26 @@ OMOPCDMPathways.jl,Jay-sanjay; TheCedarPrince; asinghvi17
 OMOPCommonDataModel.jl,DilumAluthge; kosuri-indu
 OMOPVocabMapper.jl,Mounika-Thakkallapally; AshlinHarris
 PharmaceuticalClassification.jl,DilumAluthge
-PubChemCrawler.jl,timholy; tp2750; DilumAluthge; fchichorro
+PubChemCrawler.jl,timholy; tp2750; kosuri-indu; DilumAluthge; fchichorro; hhaensel
 PubMedMiner.jl,mirestrepo; mcmcgrath13; ibacher; DilumAluthge
+Pulseq.jl,cncastillo
 SMARTAppLaunch.jl,DilumAluthge; Vaibhavdixit02; devmotion
 SMARTBackendServices.jl,DilumAluthge; devmotion
 Thunderbolt.jl,termi-official; AbdAlazezAhmed; Abdelrahman912; kylebeggs; kosuri-indu; oscardssmith
 WrapperITKIO.jl,jakubMitura14
 EpiJ,TheCedarPrince
+JuliaHealth2026BountyProgram,cncastillo
 JuliaHealthAudit,kosuri-indu
 JuliaHealthEcosystemPaper,TheCedarPrince; kosuri-indu
 JuliaHealthLLM,ParamThakkar123; TheCedarPrince
 JuliaHealthWebsiteOld,DilumAluthge; TheCedarPrince; pitmonticone; ChrisRackauckas; Hetarth02; logankilpatrick
 JuliaHealthZoo,kosuri-indu
+JuliaLifeSciences,cncastillo; jeleclaire
+KomaMRIPhantoms,cncastillo; KookiesNKareem
 MedPipe3DTutorial,jakubMitura14
 OMOPCDMMetrics,TheCedarPrince
 OMOPCDMPredictor,TheCedarPrince
 ObservationalHealthSubecosystemPaper,TheCedarPrince
-juliahealth.github.io,divital-coder; TheCedarPrince; kosuri-indu; Hetarth02; Jay-sanjay; JanZubik; 00krishna; MichelaRocchetti; Mounika-Thakkallapally; rkierulf
+juliahealth.github.io,divingdiv; TheCedarPrince; kosuri-indu; Hetarth02; Jay-sanjay; BhavyaQuantDeveloper; anvika-singhal; shukebeta; JanZubik; KookiesNKareem; 00krishna; MichelaRocchetti; Mounika-Thakkallapally; utkuyilmaz1903; islaDream; rkierulf
 juliahealth.github.io-previews,DilumAluthge
+komamripy,cncastillo; anvika-singhal

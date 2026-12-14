@@ -3,8 +3,8 @@ ARules.jl,CloToP.jl
 BioMedQuery.jl,HealthDash.jl
 BlindingIndex.jl,ITKIOWrapp.jl
 BloodFlowTrixi.jl,OMOPCDMDatabaseConnector.jl
-CAOS.jl,WrapperITKIO.jl
-CTakesParser.jl,
+CAOS.jl,Pulseq.jl
+CTakesParser.jl,WrapperITKIO.jl
 DICOM.jl,
 DICOMClient.jl,
 DICOMTree.jl,
@@ -23,6 +23,7 @@ ICD_GEMs.jl,
 IPUMS.jl,
 ITKIOWrapper.jl,
 KomaMRI.jl,
+MRISequenceBuildingBlocks.jl,
 MTIWrapper.jl,
 MedEval3D.jl,
 MedEye3d.jl,

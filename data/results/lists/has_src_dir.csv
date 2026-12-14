@@ -1,5 +1,5 @@
 true,false
-ARules.jl,
+ARules.jl,Pulseq.jl
 BioMedQuery.jl,
 BlindingIndex.jl,
 BloodFlowTrixi.jl,
@@ -26,6 +26,7 @@ IPUMS.jl,
 ITKIOWrapp.jl,
 ITKIOWrapper.jl,
 KomaMRI.jl,
+MRISequenceBuildingBlocks.jl,
 MTIWrapper.jl,
 MedEval3D.jl,
 MedEye3d.jl,
