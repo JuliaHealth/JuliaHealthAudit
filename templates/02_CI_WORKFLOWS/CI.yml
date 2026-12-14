@@ -3,29 +3,46 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['*']
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # Cancel older runs of the same PR when new commits are pushed
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 
 jobs:
   test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      actions: write   # lets julia-actions/cache delete old caches
+      contents: read
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest]
-        julia-version: ['1.6', '1', 'nightly']
+        version:
+          - 'lts'   # current long-term support release
+          - '1'     # latest stable release
+          - 'pre'   # upcoming release, if there is one
+        os: [ubuntu-latest, windows-latest, macos-latest]
         exclude:
-          - os: macOS-latest
-            julia-version: 'nightly'
-    
+          - os: macos-latest
+            version: 'pre'
+          - os: windows-latest
+            version: 'pre'
+
     steps:
       - uses: actions/checkout@v4
-      
-      - uses: julia-actions/setup-julia@v1
+
+      - uses: julia-actions/setup-julia@v2
         with:
-          version: ${{ matrix.julia-version }}
-      
-      - uses: julia-actions/cache@v1
-      
+          version: ${{ matrix.version }}
+
+      - uses: julia-actions/cache@v2
+
       - uses: julia-actions/julia-buildpkg@v1
-      
+
       - uses: julia-actions/julia-runtest@v1

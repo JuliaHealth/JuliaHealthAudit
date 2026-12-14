@@ -1,9 +1,14 @@
-name: JuliaHealth Ecosystem Audit
+name: Ecosystem Audit
 
 on:
   workflow_dispatch:
   schedule:
     - cron: "0 0 1 * *"
+
+# Only one audit at a time per branch; a second run waits instead of racing to push.
+concurrency:
+  group: ecosystem-audit-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   audit:
@@ -11,6 +16,9 @@ jobs:
 
     permissions:
       contents: write
+
+    env:
+      DISPATCH_REPO: ${{ vars.WEBSITE_DISPATCH_REPO || (github.repository_owner == 'JuliaHealth' && 'JuliaHealth/juliahealth.github.io' || '') }}
 
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +31,7 @@ jobs:
 
       - uses: julia-actions/cache@v2
         with:
-          cache-name: julia-health-audit
+          cache-name: ecosystem-audit
 
       - name: Install dependencies
         run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
@@ -64,10 +72,9 @@ jobs:
           fi
       - name: Stage audit results
         run: |
-          git add data/results/audit_packages.csv
-          git add data/results/audit_non_packages.csv
-          git add data/results/audit_contributors.csv
+          git add -A data/results
           git add -A data/visualizations
+          git add RESULTS.md
           git add -A data/history
 
       - name: Detect changes
@@ -86,19 +93,20 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git commit -m "update audit results"
-          git push
+          # The run takes a while; pick up anything merged meanwhile before pushing.
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
 
+      # Tells a website repo to rebuild with the new data. Set the repository
+      # variable WEBSITE_DISPATCH_REPO (e.g. "my-org/my-org.github.io") to turn
+      # it on; for JuliaHealth it defaults to the JuliaHealth website.
+      # Only runs on main, so test runs on other branches don't trigger the site.
       - name: Notify website repo
-        if: steps.changes.outputs.changed == 'true'
+        if: steps.changes.outputs.changed == 'true' && env.DISPATCH_REPO != '' && github.ref == 'refs/heads/main'
         run: |
           set -e
           curl -sS -f -X POST \
             -H "Authorization: token ${{ secrets.GH_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/JuliaHealth/juliahealth.github.io/dispatches \
-            -d '{
-                  "event_type": "audit-data-updated",
-                  "client_payload": {
-                    "target_branch": "main"
-                  }
-                }'
+            "https://api.github.com/repos/${DISPATCH_REPO}/dispatches" \
+            -d '{"event_type": "audit-data-updated", "client_payload": {"target_branch": "main"}}'

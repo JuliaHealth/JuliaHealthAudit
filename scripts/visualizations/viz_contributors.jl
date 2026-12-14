@@ -2,7 +2,7 @@
 
 println("\nGenerating contributor visualizations")
 
-contributors_df = CSV.read("data/results/audit_contributors.csv", DataFrame)
+# contributors_df is loaded by visualize.jl
 
 # Progress tracking
 viz_counter = Ref(0)
@@ -14,8 +14,7 @@ end
     
 # Top Contributors by Total Contributions
 print_progress("Top Contributors by Total Contributions")
-top_by_total = sort(contributors_df, :total_contributions; rev=true)
-top_by_total = first(top_by_total, min(30, nrow(top_by_total)))
+top_by_total = top_rows(contributors_df, :total_contributions, 30)
 @vlplot(
     :bar,
     title="Top Contributors by Total Contributions",
@@ -56,8 +55,7 @@ tier_counts = combine(groupby(contributors_df, :contributor_tier), nrow => :coun
 
 # Top Contributors by Repo Count
 print_progress("Top Contributors by Repo Count")
-top_by_repos = sort(contributors_df, :num_repos_contributed; rev=true)
-top_by_repos = first(top_by_repos, min(30, nrow(top_by_repos)))
+top_by_repos = top_rows(contributors_df, :num_repos_contributed, 30)
 @vlplot(
     :bar,
     title="Top Contributors by Repo Count",

@@ -1,8 +1,12 @@
+<!-- Replace YourOrg and PackageName. The docs links assume Documenter deploys to
+     YourOrg.github.io; if your organization uses a custom domain (JuliaHealth uses
+     juliahealth.org), use that instead. -->
+
 # PackageName.jl
 
-[![Coverage](https://codecov.io/gh/JuliaHealth/PackageName.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/JuliaHealth/PackageName.jl)
-[![Docs](https://img.shields.io/badge/docs-stable-blue.svg)](https://juliahealth.org/PackageName.jl/stable/)
-[![License](https://img.shields.io/github/license/JuliaHealth/PackageName.jl)](LICENSE)
+[![Coverage](https://codecov.io/gh/YourOrg/PackageName.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/YourOrg/PackageName.jl)
+[![Docs](https://img.shields.io/badge/docs-stable-blue.svg)](https://YourOrg.github.io/PackageName.jl/stable/)
+[![License](https://img.shields.io/github/license/YourOrg/PackageName.jl)](LICENSE)
 
 ## About 
 
@@ -34,7 +38,7 @@ For the development version:
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/JuliaHealth/PackageName.jl")
+Pkg.add(url="https://github.com/YourOrg/PackageName.jl")
 ```
 
 ## Quick Start
@@ -78,7 +82,7 @@ results = run_analysis(data, config)
 save_results(results, "output.csv")
 ```
 
-For more examples, see the [documentation](https://juliahealth.org/PackageName.jl/stable/).
+For more examples, see the [documentation](https://YourOrg.github.io/PackageName.jl/stable/).
 
 ## Contributing
 
@@ -86,7 +90,7 @@ We welcome contributions from the community! If you find a bug, have a feature r
 
 1. Check the [Contributing Guidelines](CONTRIBUTING.md)
 2. See the [Code of Conduct](CODE_OF_CONDUCT.md)
-3. Open a [new issue](https://github.com/JuliaHealth/PackageName.jl/issues) or [pull request](https://github.com/JuliaHealth/PackageName.jl/pulls)
+3. Open a [new issue](https://github.com/YourOrg/PackageName.jl/issues) or [pull request](https://github.com/YourOrg/PackageName.jl/pulls)
 
 ## Citation
 
@@ -97,7 +101,7 @@ If you use this package in your research, please cite:
   author = {Author Name},
   title = {PackageName.jl: Brief description},
   year = {2026},
-  url = {https://github.com/JuliaHealth/PackageName.jl}
+  url = {https://github.com/YourOrg/PackageName.jl}
 }
 ```
 

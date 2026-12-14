@@ -8,21 +8,30 @@ on:
 jobs:
   coverage:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      
-      - uses: julia-actions/setup-julia@v1
+
+      - uses: julia-actions/setup-julia@v2
         with:
           version: '1'
-      
-      - uses: julia-actions/cache@v1
-      
+
+      - uses: julia-actions/cache@v2
+
       - uses: julia-actions/julia-buildpkg@v1
-      
+
       - uses: julia-actions/julia-runtest@v1
         with:
           coverage: true
-      
-      - uses: codecov/codecov-action@v3
+
+      # Turns Julia's .cov files into lcov.info
+      - uses: julia-actions/julia-processcoverage@v1
+
+      # Needs a CODECOV_TOKEN repository secret (from codecov.io)
+      - uses: codecov/codecov-action@v5
         with:
           files: lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false

@@ -39,7 +39,7 @@ Modern alternative with enhanced UI powered by Vitepress.
 
 1. Choose your documentation tool (Documenter.jl or DocumenterVitepress.jl)
 2. Follow the getting started guide from the resources above
-3. Copy [03_CI_WORKFLOWS/Documentation.yml](03_CI_WORKFLOWS/Documentation.yml) to `.github/workflows/`
+3. Copy [02_CI_WORKFLOWS/Documentation.yml](02_CI_WORKFLOWS/Documentation.yml) to `.github/workflows/`
 4. Enable GitHub Pages in repository settings (Settings → Pages → Source: `gh-pages`)
 
 Your documentation will be available at the provided link in the docs files
