@@ -9,20 +9,26 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write    # push the built site to gh-pages
+      pull-requests: read
+      statuses: write    # report the docs build status on commits
     steps:
       - uses: actions/checkout@v4
-      
-      - uses: julia-actions/setup-julia@v1
+
+      - uses: julia-actions/setup-julia@v2
         with:
           version: '1'
-      
-      - uses: julia-actions/cache@v1
-      
+
+      - uses: julia-actions/cache@v2
+
       - name: Install dependencies
         run: julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
-      
+
       - name: Build and deploy
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: an SSH deploy key, needed so docs also build for tags created by TagBot
           DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
         run: julia --project=docs/ docs/make.jl

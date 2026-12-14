@@ -1,6 +1,8 @@
 # Package Checklist
 
-Two comprehensive checklists for JuliaHealth packages: one for creating new packages, and one for upgrading existing packages to meet JuliaHealth standards.
+Two checklists for Julia packages: one for creating new packages, and one for bringing existing packages up to the standards the audit checks.
+
+Replace `YourOrg` with your GitHub organization. Items marked **For JuliaHealth packages** only apply to packages in the JuliaHealth organization.
 
 ## New Package Checklist
 
@@ -22,7 +24,7 @@ Use this when creating a package from scratch.
 - [ ] Set Julia version in `[compat]`
 
 #### Legal & Community
-- [ ] Add `LICENSE` file (MIT recommended for JuliaHealth)
+- [ ] Add `LICENSE` file (MIT is a common choice for Julia packages; follow your organization's policy if it has one)
 - [ ] Create `README.md` with:
   - [ ] Badges section (build, coverage, docs, license)
   - [ ] Installation instructions
@@ -91,14 +93,15 @@ Use this when creating a package from scratch.
 - [ ] Generate Documenter key:
   ```julia
   using DocumenterTools
-  DocumenterTools.genkeys(user="JuliaHealth", repo="YourPackage.jl")
+  DocumenterTools.genkeys(user="YourOrg", repo="YourPackage.jl")
   ```
-- [ ] Add private key as `DOCUMENTER_KEY` secret in GitHub repo settings
+- [ ] Add the public key as a deploy key with write access (Settings > Deploy keys)
+- [ ] Add the private key as the `DOCUMENTER_KEY` secret in GitHub repo settings
 - [ ] Configure `deploydocs()` in `docs/make.jl`
 - [ ] Push and verify docs deploy to gh-pages branch
 - [ ] Enable GitHub Pages in repo settings (source: gh-pages)
 - [ ] Add docs badge to README
-- [ ] Verify docs accessible at juliahealth.org/YourPackage.jl
+- [ ] Verify docs are live at `YourOrg.github.io/YourPackage.jl` (or your organization's custom domain; JuliaHealth uses `juliahealth.org/YourPackage.jl`)
 
 ### Phase 5: Registration
 
@@ -106,20 +109,19 @@ Use this when creating a package from scratch.
 - [ ] Ensure package name follows Julia conventions
 - [ ] Verify all tests pass
 - [ ] Verify documentation builds
-- [ ] Tag version 0.1.0:
-  ```bash
-  git tag -a v0.1.0 -m "First release"
-  git push origin v0.1.0
-  ```
-- [ ] Create release on GitHub
-- [ ] Update in JuliaRegistries/General to make the package available in General Registry
+- [ ] Set `version = "0.1.0"` in `Project.toml`
+- [ ] Add `[compat]` entries (with upper bounds) for every dependency and for `julia`; General requires them
+- [ ] Add the [TagBot](https://github.com/JuliaRegistries/TagBot) workflow so tags and GitHub releases are created automatically after registration
+- [ ] Register with [Registrator](https://github.com/JuliaRegistries/Registrator.jl): comment `@JuliaRegistrator register` on the commit to release
+- [ ] Wait for the General registry checks and the waiting period, and address any feedback
+- [ ] Do not tag the release by hand; TagBot tags it once the registration is merged
 
 ### Phase 6: Community
 
 #### Announce Package
-- [ ] Post on Julia Discourse in JuliaHealth category
-- [ ] Share in #health-and-medicine Slack channel
-- [ ] Add to JuliaHealth website package list (if applicable)
+- [ ] Post on Julia Discourse
+- [ ] Add to your organization's website package list (if it has one)
+- [ ] **For JuliaHealth packages:** post in the JuliaHealth Discourse category, share in #health-and-medicine on Julia Slack, and add to the JuliaHealth website package list
 
 #### Maintenance Setup
 - [ ] Enable GitHub Discussions for community Q&A
@@ -130,7 +132,7 @@ Use this when creating a package from scratch.
 
 ## Existing Package Upgrade Checklist
 
-Use this to bring an existing package up to JuliaHealth standards.
+Use this to bring an existing package up to the standards the audit checks.
 
 ### Assessment Phase
 
@@ -216,11 +218,12 @@ Use this to bring an existing package up to JuliaHealth standards.
 - [ ] All tests pass
 - [ ] Documentation exists
 - [ ] License file present
-- [ ] Has at least one tagged release
+- [ ] `[compat]` entries with upper bounds for all dependencies and `julia`
 
 #### Register
-- [ ] Tag a release (v0.1.0 or appropriate version)
-- [ ] Register using Registrator or LocalRegistry
+- [ ] Set the version in `Project.toml` (0.1.0 or appropriate)
+- [ ] Register using Registrator (`@JuliaRegistrator register`), or LocalRegistry for a private registry
+- [ ] Make sure the TagBot workflow is installed, so the tag and GitHub release are created automatically
 - [ ] Address registry review feedback
 - [ ] Update README with registry badge
 
@@ -232,7 +235,7 @@ Use this to bring an existing package up to JuliaHealth standards.
 - [ ] Update README with current status
 - [ ] Triage open issues
 - [ ] Review and merge or close stale PRs
-- [ ] Tag a maintenance release
+- [ ] Register a new version with Registrator (TagBot creates the tag and release)
 
 #### If Considering Archival
 - [ ] Announce on Discourse/Slack
@@ -243,16 +246,16 @@ Use this to bring an existing package up to JuliaHealth standards.
 
 ## Resources
 
-- **JuliaHealth Audit:** Review your package's metrics in `data/results/audit_packages.csv`
+- **Ecosystem audit:** Review your package's metrics in `data/results/audit_packages.csv` (column meanings in `AUDIT_DIMENSIONS.md`)
 - **PkgTemplates.jl:**/**BestieTemplates.jl** Automated package generation
 - **Documenter.jl:** Documentation framework
 - **JuliaFormatter.jl:** Code formatting tool
 
 ## Getting Help
 
-- **GitHub Discussions**: Ask questions in [Discussions](https://github.com/JuliaHealth/PackageName.jl/discussions)
-- **Slack**: Join #health-and-medicine at julialang.slack.com
-- **Julia Discourse**: Post in [JuliaHealth category](https://discourse.julialang.org/)
+- **GitHub Discussions**: Ask questions in your package's Discussions (`https://github.com/YourOrg/PackageName.jl/discussions`)
+- **Julia Discourse**: Post on [Julia Discourse](https://discourse.julialang.org/)
+- **For JuliaHealth packages:** #health-and-medicine on [Julia Slack](https://julialang.slack.com) and the JuliaHealth category on Discourse
 
 
-**Questions?** Ask in [#health-and-medicine](https://julialang.slack.com/archives/C6LDNV35T) on Julia Slack!
+**Questions?** Ask on [Julia Discourse](https://discourse.julialang.org/). For JuliaHealth packages, ask in [#health-and-medicine](https://julialang.slack.com/archives/C6LDNV35T) on Julia Slack.

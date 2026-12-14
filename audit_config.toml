@@ -1,4 +1,9 @@
 # Repository-level configuration for the audit pipeline.
-# Change target_org to run this audit for a different GitHub organization.
 
+# The GitHub organization to audit.
 target_org = "JuliaHealth"
+
+# Audit private repositories too (only visible if the token can see them).
+# Results are committed to this repository, so leave this off if this
+# repository is public: otherwise private repository names and stats are published.
+include_private_repos = false

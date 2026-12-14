@@ -4,6 +4,8 @@ using CSV
 using DataFrames
 using Dates
 
+@isdefined(load_target_org) || include(joinpath(@__DIR__, "..", "config.jl"))
+
 const AUDIT_PACKAGES_INPUT = "data/results/audit_packages.csv"
 const AUDIT_CONTRIBUTORS_INPUT = "data/results/audit_contributors.csv"
 const MONTHLY_TOPS_OUTPUT = "data/history/monthly_tops.csv"
@@ -13,47 +15,77 @@ function ensure_parent_dir(path::String)
     mkpath(dirname(path))
 end
 
+# Run identifiers are always read as text so old and new rows have the same type.
+const ID_COLUMNS = Dict(:run_month => String, :run_timestamp => String, :run_id => String,
+    :target_org => String)
+
+# History rows written before the target_org column existed all came from
+# JuliaHealth runs of this repository.
+const LEGACY_HISTORY_ORG = "JuliaHealth"
+
+"""
+    check_history_org(existing, org, label)
+
+Stop if the history file holds runs for a different organization, so a fork
+auditing another organization doesn't mix its runs into the old history.
+"""
+function check_history_org(existing::DataFrame, org::String, label::String)
+    nrow(existing) == 0 && return
+    recorded = hasproperty(existing, :target_org) ?
+               [ismissing(o) ? LEGACY_HISTORY_ORG : string(o) for o in existing.target_org] :
+               fill(LEGACY_HISTORY_ORG, nrow(existing))
+    others = unique(filter(o -> lowercase(o) != lowercase(org), recorded))
+    isempty(others) && return
+    error("$label holds history for $(join(others, ", ")), but this run audits $org. " *
+          "Delete the files in data/history/ to start a fresh history for $org.")
+end
+
 function load_or_empty(path::String, schema::DataFrame)
     if isfile(path)
-        return CSV.read(path, DataFrame)
+        # validate=false: older files may not have every column listed in ID_COLUMNS yet.
+        return CSV.read(path, DataFrame; types=ID_COLUMNS, validate=false)
     end
     return schema
 end
 
-function align_schema_or_reset(existing::DataFrame, schema::DataFrame, label::String)
-    if isempty(existing)
-        return existing
-    end
+"""
+    append_history(existing, current, label)
 
-    existing_cols = Set(Symbol.(names(existing)))
-    schema_cols = Set(Symbol.(names(schema)))
-    if existing_cols == schema_cols
-        return existing
+Add the current run to the history. If columns were added or removed since
+earlier runs, old rows are kept and simply have no value for new columns.
+History is never thrown away.
+"""
+function append_history(existing::DataFrame, current::DataFrame, label::String)
+    added = setdiff(names(current), names(existing))
+    if nrow(existing) > 0 && !isempty(added)
+        println("New columns in $label: $(join(added, ", ")) (earlier runs are left blank)")
     end
-
-    println("Schema changed for $label; resetting existing history for this file")
-    return schema[1:0, :]
+    return vcat(existing, current; cols=:union)
 end
 
 function get_total(packages_df::DataFrame, available::Set{Symbol}, metric_col::Symbol)
-    return metric_col in available ? sum(skipmissing(packages_df[!, metric_col])) : 0
+    return metric_col in available ? sum(skipmissing(packages_df[!, metric_col]); init=0) : 0
 end
 
 function count_true(packages_df::DataFrame, available::Set{Symbol}, col::Symbol)
-    if !(col in available)
-        return 0
-    end
-    return sum(packages_df[!, col])
+    col in available || return 0
+    return count(x -> coalesce(x, false) === true, packages_df[!, col])
 end
+
+"""
+    rank_by(df, col)
+
+Rows sorted from highest to lowest `col`, with missing values last.
+"""
+rank_by(df::DataFrame, col::Symbol) =
+    sort(df, col; rev=true, by=x -> coalesce(x, -Inf))
 
 function count_status(packages_df::DataFrame, available::Set{Symbol}, status::String)
     if !(:maintenance_status in available)
         return 0
     end
-    return sum(
-        lowercase(String(s)) == lowercase(status) for
-        s in skipmissing(packages_df.maintenance_status)
-    )
+    return count(s -> lowercase(string(s)) == lowercase(status),
+        skipmissing(packages_df.maintenance_status))
 end
 
 function get_top(packages_df::DataFrame, available::Set{Symbol}, metric_col::Symbol)
@@ -61,7 +93,7 @@ function get_top(packages_df::DataFrame, available::Set{Symbol}, metric_col::Sym
         return "", 0.0
     end
 
-    ranked = sort(packages_df, metric_col; rev=true)
+    ranked = rank_by(packages_df, metric_col)
     top_row = ranked[1, :]
     raw_val = top_row[metric_col]
     top_val = ismissing(raw_val) ? 0.0 : Float64(raw_val)
@@ -78,7 +110,7 @@ function dedup_human_bot_counts(contributors_df::DataFrame)
         return 0, 0
     end
 
-    bot_total = sum(contributors_df.is_bot)
+    bot_total = count(x -> coalesce(x, false) === true, contributors_df.is_bot)
     human_total = nrow(contributors_df) - bot_total
     return human_total, bot_total
 end
@@ -106,7 +138,7 @@ function build_monthly_tops(
 
     for (metric_col, metric_name) in metrics
         ranked = metric_col in available ?
-            sort(packages_df, metric_col; rev=true) :
+            rank_by(packages_df, metric_col) :
             packages_df[1:0, :]
         top_n = min(5, nrow(ranked))
 
@@ -181,6 +213,7 @@ function build_run_summary(
         maintenance_inactive_count=[count_status(packages_df, available, "Inactive")],
         maintenance_abandoned_count=[count_status(packages_df, available, "Abandoned")],
         maintenance_concept_count=[count_status(packages_df, available, "Concept")],
+        maintenance_archived_count=[count_status(packages_df, available, "Archived")],
 
         top_stars_package=[top_stars_package],
         top_stars_value=[top_stars_value],
@@ -211,25 +244,27 @@ function update_temporal_csvs()
     run_ts = Dates.format(now_utc, "yyyy-mm-ddTHH:MM:SS") * "Z"
     run_id = get(ENV, "GITHUB_RUN_ID", run_ts)
 
+    org = load_target_org()
     current_tops = build_monthly_tops(packages_df, run_month, run_ts, run_id)
     current_summary = build_run_summary(packages_df, contributors_df, run_month, run_ts, run_id)
+    current_tops.target_org = [org]
+    current_summary.target_org = [org]
 
     ensure_parent_dir(MONTHLY_TOPS_OUTPUT)
     ensure_parent_dir(RUN_SUMMARY_OUTPUT)
 
-    existing_tops = align_schema_or_reset(
-        load_or_empty(MONTHLY_TOPS_OUTPUT, current_tops[1:0, :]),
-        current_tops,
-        MONTHLY_TOPS_OUTPUT,
-    )
-    existing_summary = align_schema_or_reset(
-        load_or_empty(RUN_SUMMARY_OUTPUT, current_summary[1:0, :]),
-        current_summary,
-        RUN_SUMMARY_OUTPUT,
-    )
+    existing_tops = load_or_empty(MONTHLY_TOPS_OUTPUT, current_tops[1:0, :])
+    existing_summary = load_or_empty(RUN_SUMMARY_OUTPUT, current_summary[1:0, :])
+    check_history_org(existing_tops, org, MONTHLY_TOPS_OUTPUT)
+    check_history_org(existing_summary, org, RUN_SUMMARY_OUTPUT)
 
-    updated_tops = vcat(existing_tops, current_tops; cols=:union)
-    updated_summary = vcat(existing_summary, current_summary; cols=:union)
+    updated_tops = append_history(existing_tops, current_tops, MONTHLY_TOPS_OUTPUT)
+    updated_summary = append_history(existing_summary, current_summary, RUN_SUMMARY_OUTPUT)
+
+    # Rows from before the target_org column existed are JuliaHealth runs.
+    for df in (updated_tops, updated_summary)
+        df.target_org = [ismissing(o) ? LEGACY_HISTORY_ORG : o for o in df.target_org]
+    end
 
     sort!(updated_tops, :run_timestamp)
     sort!(updated_summary, :run_timestamp)

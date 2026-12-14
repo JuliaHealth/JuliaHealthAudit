@@ -1,10 +1,10 @@
 # Standard Package Directory Structure
 
-This document defines the recommended directory structure for JuliaHealth packages based on Julia best practices and ecosystem audit findings.
+This document defines the recommended directory structure for Julia packages, based on Julia best practices and the checks the ecosystem audit runs.
 
 ## Standard Structure (Recommended)
 
-For packages that follow **JuliaHealth standards**:
+For packages that follow these standards:
 
 ```
 YourPackage.jl/
@@ -44,25 +44,33 @@ YourPackage.jl/
 
 ## Compliance Checklist
 
-Based on the JuliaHealth audit, a package is considered **standard compliant** if it has:
+### Checked by the audit (standard layout)
 
-### Recommended (Should Have)
+The audit reports a package as following the **standard layout**
+(`follows_standard_layout`) only when it has all of these:
+
 - [ ] `src/` directory with main module file
 - [ ] `Project.toml` with package metadata
 - [ ] `LICENSE` file
 - [ ] `test/` directory with tests
 - [ ] `docs/` directory with documentation
-- [ ] CI workflows (`.github/workflows/`)
-- [ ] Documenter.jl setup (`docs/make.jl`) + gh-pages
-- [ ] Code coverage configuration
-- [ ] `README.md` with completeness 
+- [ ] CI that runs the tests (e.g. `julia-actions/julia-runtest`; TagBot or CompatHelper alone doesn't count)
+- [ ] Documenter.jl setup (`docs/make.jl`)
+- [ ] Coverage uploaded to Codecov, Coveralls or Codacy
+
+### Also recommended
+
+The audit reports these separately; they aren't part of the standard layout check:
+
+- [ ] Docs deployed to a `gh-pages` branch
+- [ ] `README.md` with install, usage and contributing sections (see the README completeness score)
 - [ ] `CONTRIBUTING.md`
 - [ ] `CODE_OF_CONDUCT.md`
-- [ ] `.JuliaFormatter.toml`
+- [ ] `.JuliaFormatter.toml` (or another formatter, such as Runic.jl, run in CI)
 
 ## Resources
 
 - [PkgTemplates.jl](https://github.com/JuliaCI/PkgTemplates.jl) - Package generator
 - [BestieTemplate.jl](https://github.com/JuliaBesties/BestieTemplate.jl) - Modern template
 - [Julia Package Documentation](https://pkgdocs.julialang.org/)
-- [JuliaHealth Audit Results](../RESULTS.md)
+- [Audit results](../RESULTS.md) and [metric definitions](../AUDIT_DIMENSIONS.md)

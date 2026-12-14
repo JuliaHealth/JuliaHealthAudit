@@ -1,4 +1,9 @@
 # scripts/utils.jl
+#
+# Shared helpers for every audit step. Each step does
+#     @isdefined(TARGET_ORG) || include("../utils.jl")
+# so this file is loaded once per Julia session, whether a step is run on its
+# own or through scripts/main.jl.
 
 using DotEnv
 using HTTP
@@ -9,10 +14,17 @@ using TOML
 
 const GITHUB_API = "https://api.github.com"
 
+# Thresholds used across the audit. Kept in one place so every step agrees.
+const ACTIVE_MAINTAINER_MONTHS = 6       # committed within this window => "active"
+const ABANDONED_AFTER_DAYS = 540         # ~18 months with no activity
+const MAINTAINER_LOOKBACK_YEARS = 10     # how far back to look for maintainers
+const MAX_COMMIT_PAGES = 20              # up to 2000 commits per repo for maintainers
+const MAX_RETRIES = 6
+
 """
     load_env_vars()
 
-Load GITHUB_TOKEN from .env file.
+Load GITHUB_TOKEN from `.env` or the environment.
 """
 function load_env_vars()
     try
@@ -22,501 +34,735 @@ function load_env_vars()
 
     token = strip(get(ENV, "GITHUB_TOKEN", ""))
     token == "" && error("GITHUB_TOKEN not set (set it in .env or environment)")
-    return token
+    return String(token)
 end
 
-"""
-    load_target_org()
-
-Load target GitHub organization from repository config.
-Defaults to JuliaHealth for backward compatibility.
-"""
-function load_target_org()
-    config_path = normpath(joinpath(@__DIR__, "..", "audit_config.toml"))
-
-    if isfile(config_path)
-        try
-            cfg = TOML.parsefile(config_path)
-            config_org = strip(get(cfg, "target_org", ""))
-            if !isempty(config_org)
-                return String(config_org)
-            end
-        catch
-        end
-    end
-
-    org = "JuliaHealth"
-    return org
-end
+@isdefined(load_target_org) || include("config.jl")
 
 const GITHUB_TOKEN = load_env_vars()
 const TARGET_ORG = load_target_org()
 const GITHUB_USER_AGENT = "$(TARGET_ORG)-Audit"
 
-"""
-    parse_repo_url(url)
+# ---------------------------------------------------------------------------
+# HTTP / GitHub API
+# ---------------------------------------------------------------------------
 
-Extract owner and repo name from GitHub URL.
+struct GitHubAPIError <: Exception
+    endpoint::String
+    status::Int
+    message::String
+end
+Base.showerror(io::IO, e::GitHubAPIError) =
+    print(io, "GitHub API request failed for $(e.endpoint) (status $(e.status)): $(e.message)")
+
+github_headers() = [
+    "User-Agent" => GITHUB_USER_AGENT,
+    "Authorization" => "Bearer $GITHUB_TOKEN",
+    "Accept" => "application/vnd.github+json",
+    "X-GitHub-Api-Version" => "2022-11-28",
+]
+
+header_value(resp, name) = HTTP.header(resp, name, "")
+
 """
-function parse_repo_url(url)
-    url_clean = endswith(url, ".git") ? url[1:end-4] : url
-    parts = split(url_clean, "/")
-    owner = parts[end - 1]
-    repo = parts[end]
-    return owner, repo
+    rate_limit_wait_seconds(resp)
+
+If `resp` is a rate-limit response, return how many seconds to wait before
+retrying, else `nothing`. Follows GitHub's guidance: honour `retry-after` first,
+then `x-ratelimit-reset` when `x-ratelimit-remaining` is 0, and otherwise wait
+at least a minute for secondary rate limits.
+"""
+function rate_limit_wait_seconds(resp)
+    resp.status in (403, 429) || return nothing
+
+    retry_after = tryparse(Int, header_value(resp, "retry-after"))
+    !isnothing(retry_after) && return max(retry_after, 1)
+
+    if header_value(resp, "x-ratelimit-remaining") == "0"
+        reset = tryparse(Int, header_value(resp, "x-ratelimit-reset"))
+        if !isnothing(reset)
+            return max(reset - round(Int, time()), 0) + 2
+        end
+        return 60
+    end
+
+    body = lowercase(String(copy(resp.body)))
+    occursin("rate limit", body) && return 60
+
+    return nothing  # a real "forbidden", not a rate limit
 end
 
 """
     github_request(endpoint)
 
-Make authenticated API request to GitHub.
+GET a GitHub API endpoint (path like `/repos/o/r` or a full URL).
+
+- Returns the parsed JSON on success (an empty vector for 204 No Content).
+- Returns `nothing` when the resource is not there or not visible to this
+  token (403 forbidden, 404, 409 empty repository, 451).
+- Waits and retries on rate limits, 5xx errors, and network errors.
+- Throws `GitHubAPIError` for anything else (bad token, retries used up), so a
+  failure is never silently recorded as "0" or "false".
 """
 function github_request(endpoint)
-    headers = [
-        "User-Agent" => GITHUB_USER_AGENT, "Authorization" => "token $GITHUB_TOKEN"
-    ]
+    url = startswith(endpoint, "http") ? endpoint : "$GITHUB_API$endpoint"
+    last_status = 0
+    last_message = ""
+
+    for attempt in 1:MAX_RETRIES
+        resp = try
+            HTTP.get(url, github_headers(); status_exception=false, retry=false,
+                readtimeout=90, connect_timeout=30)
+        catch e
+            last_message = sprint(showerror, e)
+            wait = min(2^attempt, 120)
+            @warn "Network error on $endpoint (attempt $attempt/$MAX_RETRIES), retrying in $(wait)s" error = last_message
+            sleep(wait)
+            continue
+        end
+
+        status = resp.status
+        last_status = status
+
+        status == 200 && return JSON3.read(resp.body)
+        status == 204 && return Any[]
+        status in (404, 409, 410, 451) && return nothing
+
+        wait = rate_limit_wait_seconds(resp)
+        if !isnothing(wait)
+            @warn "GitHub rate limit hit on $endpoint, waiting $(wait)s"
+            sleep(wait)
+            continue
+        end
+
+        status == 403 && return nothing
+        status == 401 && throw(GitHubAPIError(endpoint, status, "bad credentials, check GITHUB_TOKEN"))
+
+        last_message = String(copy(resp.body))
+        if status >= 500 || status == 202  # 202: GitHub is still computing stats
+            wait = min(2^attempt, 120)
+            @warn "GitHub returned $status for $endpoint (attempt $attempt/$MAX_RETRIES), retrying in $(wait)s"
+            sleep(wait)
+            continue
+        end
+
+        throw(GitHubAPIError(endpoint, status, first(last_message, 300)))
+    end
+
+    throw(GitHubAPIError(endpoint, last_status, "gave up after $MAX_RETRIES attempts: $(first(last_message, 300))"))
+end
+
+"""
+    github_paginate(endpoint; per_page=100, max_pages=typemax(Int))
+
+Fetch every page of a list endpoint. Returns `nothing` if the first page is not
+available (see `github_request`), otherwise a vector of all items.
+"""
+function github_paginate(endpoint; per_page=100, max_pages=typemax(Int))
+    sep = occursin('?', endpoint) ? '&' : '?'
+    items = Any[]
+    for page in 1:max_pages
+        data = github_request("$endpoint$(sep)per_page=$per_page&page=$page")
+        if isnothing(data)
+            page == 1 && return nothing
+            break
+        end
+        append!(items, data)
+        length(data) < per_page && break
+    end
+    return items
+end
+
+"""
+    http_get_with_retry(url)
+
+Plain GET for non-GitHub-API URLs (registry files, download stats).
+Returns the response for 2xx/4xx, retries network errors and 5xx.
+"""
+function http_get_with_retry(url; attempts=4)
+    last_err = nothing
+    for attempt in 1:attempts
+        try
+            resp = HTTP.get(url; status_exception=false, retry=false, readtimeout=90,
+                connect_timeout=30)
+            resp.status < 500 && return resp
+            last_err = "status $(resp.status)"
+        catch e
+            last_err = sprint(showerror, e)
+        end
+        attempt < attempts && sleep(2^attempt)
+    end
+    error("Request to $url failed after $attempts attempts: $last_err")
+end
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+
+"""
+    parse_repo_url(url)
+
+Extract (owner, repo) from a GitHub URL (https or git@ form, with or without
+`.git` or a trailing slash).
+"""
+function parse_repo_url(url)
+    u = strip(String(url))
+    u = replace(u, r"\.git$" => "")
+    u = rstrip(u, '/')
+    u = replace(u, r"^git@github\.com:" => "https://github.com/")
+    parts = split(u, "/")
+    length(parts) < 2 && error("Not a repository URL: $url")
+    return String(parts[end-1]), String(parts[end])
+end
+
+"""
+    same_repo(url_a, url_b)
+
+True when two repository URLs point to the same owner/repo (case-insensitive).
+"""
+function same_repo(url_a, url_b)
     try
-        response = HTTP.get("$GITHUB_API$endpoint", headers)
-        return JSON3.read(String(response.body))
-    catch e
-        return nothing
+        oa, ra = parse_repo_url(url_a)
+        ob, rb = parse_repo_url(url_b)
+        return lowercase(oa) == lowercase(ob) && lowercase(ra) == lowercase(rb)
+    catch
+        return false
     end
 end
 
 """
+    parse_github_datetime(s)
+
+Parse a GitHub timestamp such as `2024-05-01T12:34:56Z` into a UTC DateTime.
+Returns `nothing` if `s` is missing or not a timestamp.
+"""
+function parse_github_datetime(s)
+    (isnothing(s) || ismissing(s)) && return nothing
+    str = String(string(s))
+    length(str) < 19 && return nothing
+    return tryparse(DateTime, str[1:19], dateformat"yyyy-mm-ddTHH:MM:SS")
+end
+
+days_between(earlier::DateTime, later::DateTime=now(UTC)) =
+    Dates.value(later - earlier) / (1000 * 60 * 60 * 24)
+
+"""
+    json_get(obj, key, default=nothing)
+
+Like `get`, but safe on `nothing`/non-objects and treats JSON `null` as absent.
+"""
+function json_get(obj, key, default=nothing)
+    obj isa AbstractDict || return default
+    value = get(obj, key, nothing)
+    return isnothing(value) ? default : value
+end
+
+"""
+    is_bot_account(login, api_type="User")
+
+Decide whether a GitHub account is a bot. Uses the API's `type`, GitHub App
+logins (`name[bot]`), a list of well-known automation accounts, and the
+`-bot` / `_bot` naming convention. A plain substring match on "bot" is avoided
+because it flags real people (e.g. "Talbot", "Abbott").
+"""
+const KNOWN_BOT_LOGINS = Set([
+    "juliatagbot", "fossabot", "web-flow", "codecov-commenter", "renovate",
+    "dependabot", "github-actions", "allcontributors", "pre-commit-ci",
+    "copilot", "imgbot", "greenkeeper", "coveralls", "codecov-io",
+])
+
+function is_bot_account(login, api_type="User")
+    l = lowercase(String(login))
+    string(api_type) == "Bot" && return true
+    endswith(l, "[bot]") && return true
+    l in KNOWN_BOT_LOGINS && return true
+    return occursin(r"(^|[-_])bot([-_]|$)", l)
+end
+
+# ---------------------------------------------------------------------------
+# Repository data
+# ---------------------------------------------------------------------------
+
+"""
     get_repo_info(owner, repo)
 
-Get basic repo info from GitHub.
+Basic repository metadata. Returns `nothing` if the repo can't be read.
 """
 function get_repo_info(owner, repo)
     data = github_request("/repos/$owner/$repo")
     isnothing(data) && return nothing
 
+    license = json_get(data, :license)
+    spdx = json_get(license, :spdx_id)
+    license_type = if !isnothing(spdx) && spdx != "NOASSERTION"
+        String(spdx)
+    elseif !isnothing(license)
+        String(json_get(license, :name, "Unknown"))
+    else
+        "Unknown"
+    end
+
+    pushed = json_get(data, :pushed_at)
     return (
-        stars=get(data, :stargazers_count, 0),
-        pushed_at=something(get(data, :pushed_at, missing), missing),
-        archived=get(data, :archived, false),
-        is_fork=get(data, :fork, false),
-        default_branch=get(data, :default_branch, "main"),
+        full_name=String(json_get(data, :full_name, "$owner/$repo")),
+        stars=json_get(data, :stargazers_count, 0),
+        pushed_at=isnothing(pushed) ? missing : String(pushed),
+        archived=json_get(data, :archived, false),
+        is_fork=json_get(data, :fork, false),
+        default_branch=String(json_get(data, :default_branch, "main")),
+        license_type=license_type,
     )
-end
-
-"""
-    get_tree(owner, repo, branch)
-
-Get file tree recursively.
-"""
-function get_tree(owner, repo, branch)
-    data = github_request("/repos/$owner/$repo/git/trees/$branch?recursive=1")
-    isnothing(data) && return String[]
-
-    tree = get(data, :tree, [])
-    return [String(item.path) for item in tree]
-end
-
-"""
-    classify_maintenance_status(maintainers_count, active_maintainers_count, days_since_activity, releases_count)
-
-Figure out if a repo is actively maintained based on maintainer activity and releases.
-"""
-function classify_maintenance_status(maintainers_count::Int, active_maintainers_count::Int, days_since_activity, releases_count::Int)
-    days = ismissing(days_since_activity) ? Inf : days_since_activity
-    
-    if releases_count < 1
-        return "Concept"
-    end
-
-    if active_maintainers_count > 0
-        return "Active"
-    end
-
-    if maintainers_count > 0
-        if days < 540  
-            return "Inactive"
-        else  
-            return "Abandoned"
-        end
-    end
-
-    return "Abandoned"
-end
-
-"""
-    get_maintainers_info(owner, repo)
-
-Find people with push access who committed in the last 1-10 years.
-Also tracks who was active in last 6 months.
-"""
-function get_maintainers_info(owner, repo)
-    maintainers = String[]
-    active_maintainers = String[]
-    six_months_ago = Dates.now() - Dates.Month(6)
-    
-    for years_back in 1:10
-        since_date = Dates.format(Dates.now() - Dates.Year(years_back), "yyyy-mm-dd")
-        commits_endpoint = "/repos/$owner/$repo/commits?since=$since_date&per_page=100"
-        
-        committers = Set{String}()
-        committers_with_dates = Dict{String, DateTime}()
-        
-        data = github_request(commits_endpoint)
-        if !isnothing(data) && !isempty(data)
-            for commit in data
-                commit_date_str = get(get(commit, :commit, Dict()), :author, Dict())[:date]
-                commit_date = DateTime(commit_date_str[1:19], "yyyy-mm-ddTHH:MM:SS")
-
-                for key in (:author, :committer)
-                    person = get(commit, key, nothing)
-                    if !isnothing(person) && haskey(person, :login)
-                        login = String(person.login)
-                        login_lower = lowercase(login)
-                        if !occursin("bot", login_lower) && login_lower != lowercase(owner) && login_lower ∉ ("web-flow", "renovate")
-                            push!(committers, login)
-                            if !haskey(committers_with_dates, login) || commit_date > committers_with_dates[login]
-                                committers_with_dates[login] = commit_date
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        
-        if !isempty(committers)
-            collab_data = github_request("/repos/$owner/$repo/collaborators")
-            if !isnothing(collab_data)
-                for person_login in committers
-                    for collaborator in collab_data
-                        if String(collaborator.login) == person_login
-                            permission = get(collaborator, :permissions, nothing)
-                            if !isnothing(permission)
-                                if get(permission, :push, false) || get(permission, :admin, false) || get(permission, :maintain, false)
-                                    push!(maintainers, person_login)
-                                    if haskey(committers_with_dates, person_login) && committers_with_dates[person_login] >= six_months_ago
-                                        push!(active_maintainers, person_login)
-                                    end
-                                end
-                            end
-                            break
-                        end
-                    end
-                end
-            else
-                # Can't verify permissions - trust the committers we found
-                maintainers = collect(committers)
-                for (login, last_commit) in committers_with_dates
-                    if last_commit >= six_months_ago
-                        push!(active_maintainers, login)
-                    end
-                end
-            end
-            if !isempty(maintainers)
-                break
-            end
-        end
-    end
-    
-    all_list = isempty(maintainers) ? "" : join(sort(unique(maintainers)), "; ")
-    active_list = isempty(active_maintainers) ? "" : join(sort(unique(active_maintainers)), "; ")
-    return (all_list, length(unique(maintainers)), active_list, length(unique(active_maintainers)))
-end
-
-"""
-    get_readme_content(owner, repo)
-
-Fetch and decode README content.
-"""
-function get_readme_content(owner, repo)
-    data = github_request("/repos/$owner/$repo/readme")
-    isnothing(data) && return ""
-
-    content = get(data, :content, "")
-    isempty(content) && return ""
-
-    return String(base64decode(replace(content, "\n" => "")))
-end
-
-"""
-    get_package_downloads(package_name)
-
-Fetch monthly and total downloads from juliapkgstats.com API.
-The API returns 'total_requests' field (as string with commas).
-Returns (monthly_downloads, total_downloads). Returns (0, 0) if package not found.
-"""
-function get_package_downloads(package_name)
-    try
-        pkg_clean = replace(package_name, ".jl" => "")
-        
-        monthly_url = "https://juliapkgstats.com/api/v1/monthly_downloads/$pkg_clean"
-        monthly_response = HTTP.get(monthly_url; status_exception=false)
-        
-        if monthly_response.status == 200
-            monthly_data = JSON3.read(String(monthly_response.body))
-            monthly_str = get(monthly_data, :total_requests, "0")
-            monthly_downloads = parse(Int, replace(string(monthly_str), "," => ""))
-        else
-            return (0, 0) 
-        end
-        
-        total_url = "https://juliapkgstats.com/api/v1/total_downloads/$pkg_clean"
-        total_response = HTTP.get(total_url; status_exception=false)
-        
-        if total_response.status == 200
-            total_data = JSON3.read(String(total_response.body))
-            total_str = get(total_data, :total_requests, "0")
-            total_downloads = parse(Int, replace(string(total_str), "," => ""))
-        else
-            total_downloads = 0
-        end
-        
-        return (monthly_downloads, total_downloads)
-    catch e
-        return (0, 0)  
-    end
-end
-
-"""
-    get_all_contributors_list(owner, repo)
-
-Get human and bot contributors separately.
-"""
-function get_all_contributors_list(owner, repo)
-    try
-        all_contributors = []
-        page = 1
-        per_page = 100
-
-        while true
-            data = github_request("/repos/$owner/$repo/contributors?per_page=$per_page&page=$page")
-            isnothing(data) && break
-            isempty(data) && break
-            append!(all_contributors, data)
-            length(data) < per_page && break
-            page += 1
-        end
-
-        humans = []
-        bots = []
-        
-        for c in all_contributors
-            login = get(c, :login, "")
-            isempty(login) && continue
-            
-            api_type = get(c, :type, "User")
-            login_lower = lowercase(login)
-            
-            is_bot = (api_type == "Bot") || occursin("bot", login_lower) || occursin("[bot]", login_lower)
-            
-            if is_bot
-                push!(bots, login)
-            else
-                push!(humans, login)
-            end
-        end
-        
-        human_list = isempty(humans) ? "" : join(humans, "; ")
-        bot_list = isempty(bots) ? "" : join(bots, "; ")
-        
-        return (human_list, length(humans), bot_list, length(bots))
-    catch e
-        return ("", 0, "", 0)
-    end
-end
-
-"""
-    get_open_issues_count(owner, repo)
-
-Count open issues and PRs separately.
-"""
-function get_open_issues_count(owner, repo)
-    try
-        all_issues = []
-        page = 1
-        per_page = 100
-
-        while true
-            data = github_request("/repos/$owner/$repo/issues?state=open&per_page=$per_page&page=$page")
-            isnothing(data) && break
-            isempty(data) && break
-            append!(all_issues, data)
-            length(data) < per_page && break
-            page += 1
-        end
-
-        issues = filter(item -> !haskey(item, :pull_request), all_issues)
-        prs = filter(item -> haskey(item, :pull_request), all_issues)
-
-        return length(issues), length(prs)
-    catch e
-        return 0, 0
-    end
-end
-
-"""
-    get_closed_issues_count(owner, repo)
-
-Count closed issues (not PRs).
-"""
-function get_closed_issues_count(owner, repo)
-    try
-        all_issues = []
-        page = 1
-        per_page = 100
-
-        while true
-            data = github_request("/repos/$owner/$repo/issues?state=closed&per_page=$per_page&page=$page")
-            isnothing(data) && break
-            isempty(data) && break
-            append!(all_issues, data)
-            length(data) < per_page && break
-            page += 1
-        end
-
-        issues = filter(item -> !haskey(item, :pull_request), all_issues)
-        return length(issues)
-    catch e
-        return 0
-    end
-end
-
-"""
-    get_closed_prs_count(owner, repo)
-
-Count closed/merged PRs.
-"""
-function get_closed_prs_count(owner, repo)
-    try
-        all_prs = []
-        page = 1
-        per_page = 100
-
-        while true
-            data = github_request("/repos/$owner/$repo/pulls?state=closed&per_page=$per_page&page=$page")
-            isnothing(data) && break
-            isempty(data) && break
-            append!(all_prs, data)
-            length(data) < per_page && break
-            page += 1
-        end
-
-        return length(all_prs)
-    catch e
-        return 0
-    end
-end
-
-"""
-    get_releases_count(owner, repo)
-
-Count total releases for repository.
-"""
-function get_releases_count(owner, repo)
-    data = github_request("/repos/$owner/$repo/releases?per_page=100")
-    isnothing(data) && return 0
-    return length(data)
-end
-
-"""
-    get_latest_release_date(owner, repo)
-
-Get date of latest release.
-"""
-function get_latest_release_date(owner, repo)
-    data = github_request("/repos/$owner/$repo/releases")
-    if isnothing(data) || isempty(data)
-        return missing
-    end
-    return get(data[1], :published_at, missing)
-end
-
-"""
-    has_gh_pages_branch(owner, repo)
-
-Check if repository has a gh-pages branch.
-"""
-function has_gh_pages_branch(owner, repo)
-    data = github_request("/repos/$owner/$repo/branches")
-    isnothing(data) && return false
-    return any(b -> get(b, :name, "") == "gh-pages", data)
-end
-
-"""
-    has_code_coverage(owner, repo, tree_paths)
-
-Check for code coverage config (standalone files or in workflows).
-"""
-function has_code_coverage(owner, repo, tree_paths)
-    has_standalone = any(p -> startswith(p, ".codecov") || startswith(p, "codecov.yml") || startswith(p, ".codacy"), tree_paths)
-    has_standalone && return true
-    
-    workflow_files = filter(p -> startswith(p, ".github/workflows/") && endswith(p, ".yml"), tree_paths)
-    for workflow_file in workflow_files
-        try
-            data = github_request("/repos/$owner/$repo/contents/$workflow_file")
-            isnothing(data) && continue
-            
-            content_encoded = get(data, :content, "")
-            isempty(content_encoded) && continue
-            
-            content = String(base64decode(replace(content_encoded, "\n" => "")))
-            
-            if occursin("codecov", lowercase(content))
-                return true
-            end
-        catch
-            continue
-        end
-    end
-    
-    return false
-end
-
-"""
-    detect_style_guide(owner, repo, tree_paths)
-
-Read style from .JuliaFormatter.toml if it exists.
-"""
-function detect_style_guide(owner, repo, tree_paths)
-    if any(p -> p == ".JuliaFormatter.toml", tree_paths)
-        try
-            data = github_request("/repos/$owner/$repo/contents/.JuliaFormatter.toml")
-            isnothing(data) && return "none"
-
-            content_encoded = get(data, :content, "")
-            isempty(content_encoded) && return "none"
-
-            content = String(base64decode(replace(content_encoded, "\n" => "")))
-            config = TOML.parse(content)
-
-            style = get(config, "style", "none")
-            return string(style)
-        catch
-            return "none"
-        end
-    end
-
-    return "none"
 end
 
 """
     get_license_info(owner, repo)
 
-Get license from GitHub API.
+License SPDX id (or name) as detected by GitHub, "Unknown" if none.
 """
 function get_license_info(owner, repo)
-    data = github_request("/repos/$owner/$repo")
-    isnothing(data) && return "Unknown"
-    
-    license_info = get(data, :license, nothing)
-    isnothing(license_info) && return "Unknown"
-    
-    spdx_id = get(license_info, :spdx_id, nothing)
-    if !isnothing(spdx_id) && spdx_id != "NOASSERTION"
-        return String(spdx_id)
-    end
-    
-    license_name = get(license_info, :name, "Unknown")
-    return String(license_name)
+    info = get_repo_info(owner, repo)
+    return isnothing(info) ? "Unknown" : info.license_type
 end
+
+"""
+    get_tree(owner, repo, branch)
+
+All file paths in the repo's branch (recursive). Empty for an empty repo.
+"""
+function get_tree(owner, repo, branch)
+    data = github_request("/repos/$owner/$repo/git/trees/$(HTTP.escapeuri(branch))?recursive=1")
+    isnothing(data) && return String[]
+    if json_get(data, :truncated, false) == true
+        @warn "File tree for $owner/$repo is truncated by GitHub; some file checks may be incomplete"
+    end
+    return [String(item.path) for item in json_get(data, :tree, [])]
+end
+
+"""
+    get_file_content(owner, repo, path)
+
+Decoded text of a file, or `nothing` if it doesn't exist.
+"""
+function get_file_content(owner, repo, path)
+    escaped = join(HTTP.escapeuri.(split(path, '/')), '/')
+    data = github_request("/repos/$owner/$repo/contents/$escaped")
+    (isnothing(data) || !(data isa JSON3.Object)) && return nothing
+    content = json_get(data, :content, "")
+    isempty(content) && return ""
+    return String(base64decode(replace(String(content), "\n" => "")))
+end
+
+"""
+    get_readme_content(owner, repo)
+
+Decoded README text ("" if there is none).
+"""
+function get_readme_content(owner, repo)
+    data = github_request("/repos/$owner/$repo/readme")
+    isnothing(data) && return ""
+    content = json_get(data, :content, "")
+    isempty(content) && return ""
+    return String(base64decode(replace(String(content), "\n" => "")))
+end
+
+"""
+    root_file_matches(tree_paths, pattern)
+
+True if a file directly in the repo root matches `pattern`.
+"""
+root_file_matches(tree_paths, pattern::Regex) =
+    any(p -> !occursin('/', p) && occursin(pattern, p), tree_paths)
+
+has_license_file(tree_paths) = root_file_matches(tree_paths, r"^(LICEN[CS]E|COPYING)"i)
+
+"""
+    get_workflow_files(owner, repo, tree_paths)
+
+Contents of the GitHub Actions workflow files (`.github/workflows/*.yml|yaml`,
+top level only, which is where GitHub looks for them). Dict path => text.
+"""
+function get_workflow_files(owner, repo, tree_paths)
+    paths = filter(p -> occursin(r"^\.github/workflows/[^/]+\.ya?ml$"i, p), tree_paths)
+    workflows = Dict{String,String}()
+    for p in paths
+        content = get_file_content(owner, repo, p)
+        isnothing(content) || (workflows[p] = content)
+    end
+    return workflows
+end
+
+"""
+    has_github_actions(tree_paths)
+
+True if the repo has at least one GitHub Actions workflow file.
+"""
+has_github_actions(tree_paths) =
+    any(p -> occursin(r"^\.github/workflows/[^/]+\.ya?ml$"i, p), tree_paths)
+
+"""
+    has_test_ci(tree_paths, workflows)
+
+True if CI actually runs the package's tests: a GitHub Actions workflow using
+`julia-actions/julia-runtest` or calling `Pkg.test` / `runtests.jl`, or a
+Buildkite pipeline (used by several Julia orgs for GPU testing).
+Workflows that only run TagBot or CompatHelper do not count.
+"""
+function has_test_ci(tree_paths, workflows)
+    test_pattern = r"julia-actions/julia-runtest|Pkg\.test\s*\(|runtests\.jl"i
+    any(content -> occursin(test_pattern, content), values(workflows)) && return true
+    return any(p -> startswith(p, ".buildkite/"), tree_paths)
+end
+
+"""
+    has_code_coverage(tree_paths, workflows)
+
+True if coverage is uploaded to a coverage service: a Codecov / Coveralls /
+Codacy config file, or a workflow that uploads to one of them.
+"""
+function has_code_coverage(tree_paths, workflows)
+    config_pattern = r"^(\.github/)?\.?(codecov|coveralls|codacy)\.ya?ml$"i
+    any(p -> occursin(config_pattern, p), tree_paths) && return true
+    upload_pattern = r"codecov|coveralls|codacy"i
+    return any(content -> occursin(upload_pattern, content), values(workflows))
+end
+
+"""
+    detect_style_guide(owner, repo, tree_paths, workflows)
+
+Formatter style: the `style` in `.JuliaFormatter.toml` ("default" if the file
+has none), "runic" if CI runs Runic.jl, otherwise "none".
+"""
+function detect_style_guide(owner, repo, tree_paths, workflows=Dict{String,String}())
+    if ".JuliaFormatter.toml" in tree_paths
+        content = get_file_content(owner, repo, ".JuliaFormatter.toml")
+        if !isnothing(content)
+            try
+                config = TOML.parse(content)
+                return string(get(config, "style", "default"))
+            catch
+                @warn "Could not parse .JuliaFormatter.toml in $owner/$repo"
+                return "default"
+            end
+        end
+    end
+    any(c -> occursin(r"runic"i, c), values(workflows)) && return "runic"
+    return "none"
+end
+
+# Community files: GitHub looks in .github/, the root and docs/ (in that order),
+# then falls back to the owner's public `.github` repository.
+const _ORG_DEFAULT_TREES = Dict{String,Vector{String}}()
+
+function org_default_tree(owner)
+    get!(_ORG_DEFAULT_TREES, lowercase(owner)) do
+        info = get_repo_info(owner, ".github")
+        isnothing(info) ? String[] : get_tree(owner, ".github", info.default_branch)
+    end
+end
+
+function has_community_file_in(tree_paths, basename::String)
+    any(tree_paths) do p
+        dir, file = dirname(p), basename_noext(p)
+        dir in ("", ".github", "docs") && uppercase(file) == basename
+    end
+end
+basename_noext(p) = splitext(Base.basename(p))[1]
+
+"""
+    has_community_file(owner, tree_paths, basename)
+
+`basename` is "CONTRIBUTING" or "CODE_OF_CONDUCT". True if the repo has the
+file in a place GitHub recognises, or the owner provides a default for it.
+"""
+function has_community_file(owner, tree_paths, basename::String)
+    has_community_file_in(tree_paths, basename) && return true
+    return has_community_file_in(org_default_tree(owner), basename)
+end
+
+# ---------------------------------------------------------------------------
+# People
+# ---------------------------------------------------------------------------
+
+function commit_datetime(commit)
+    info = json_get(commit, :commit)
+    for key in (:author, :committer)
+        d = parse_github_datetime(json_get(json_get(info, key), :date))
+        isnothing(d) || return d
+    end
+    return nothing
+end
+
+const _COLLABORATOR_WARNING_SHOWN = Ref(false)
+
+"""
+    get_maintainers_info(owner, repo)
+
+Maintainers are people with write access (push, maintain or admin) who
+committed in the most recent 1..10 year window that has any such commits.
+Active maintainers are those who committed in the last 6 months.
+
+Reading collaborator permissions needs a token with push access to the repo.
+Without it the committers are used as an estimate, and `source` says so.
+"""
+function get_maintainers_info(owner, repo)
+    since = Dates.format(now(UTC) - Year(MAINTAINER_LOOKBACK_YEARS), "yyyy-mm-ddTHH:MM:SS") * "Z"
+    commits = github_paginate("/repos/$owner/$repo/commits?since=$since"; max_pages=MAX_COMMIT_PAGES)
+
+    last_commit = Dict{String,DateTime}()
+    for commit in something(commits, Any[])
+        date = commit_datetime(commit)
+        isnothing(date) && continue
+        for key in (:author, :committer)
+            person = json_get(commit, key)
+            login = json_get(person, :login)
+            isnothing(login) && continue
+            login = String(login)
+            lowercase(login) == lowercase(owner) && continue
+            is_bot_account(login, json_get(person, :type, "User")) && continue
+            if !haskey(last_commit, login) || date > last_commit[login]
+                last_commit[login] = date
+            end
+        end
+    end
+
+    collaborators = isempty(last_commit) ? Any[] :
+                    github_paginate("/repos/$owner/$repo/collaborators?affiliation=all")
+    verified = !isnothing(collaborators)
+    if !verified && !_COLLABORATOR_WARNING_SHOWN[]
+        _COLLABORATOR_WARNING_SHOWN[] = true
+        @warn "Token cannot read collaborator permissions; maintainers are estimated from committers (maintainers_source = \"committers\")"
+    end
+
+    candidates = if verified
+        writers = Set{String}()
+        for c in collaborators
+            perms = json_get(c, :permissions)
+            if json_get(perms, :push, false) || json_get(perms, :maintain, false) || json_get(perms, :admin, false)
+                push!(writers, String(c.login))
+            end
+        end
+        filter(in(writers), collect(keys(last_commit)))
+    else
+        collect(keys(last_commit))
+    end
+
+    maintainers = String[]
+    for years_back in 1:MAINTAINER_LOOKBACK_YEARS
+        cutoff = now(UTC) - Year(years_back)
+        maintainers = filter(l -> last_commit[l] >= cutoff, candidates)
+        isempty(maintainers) || break
+    end
+
+    active_cutoff = now(UTC) - Month(ACTIVE_MAINTAINER_MONTHS)
+    active = filter(l -> last_commit[l] >= active_cutoff, maintainers)
+
+    sort!(maintainers; by=lowercase)
+    sort!(active; by=lowercase)
+    return (
+        list=join(maintainers, "; "),
+        count=length(maintainers),
+        active_list=join(active, "; "),
+        active_count=length(active),
+        source=verified ? "collaborators" : "committers",
+    )
+end
+
+"""
+    get_all_contributors_list(owner, repo)
+
+Human and bot contributors (by commits on the default branch).
+"""
+function get_all_contributors_list(owner, repo)
+    data = something(github_paginate("/repos/$owner/$repo/contributors"), Any[])
+    humans = String[]
+    bots = String[]
+    for c in data
+        login = json_get(c, :login)
+        isnothing(login) && continue
+        if is_bot_account(login, json_get(c, :type, "User"))
+            push!(bots, String(login))
+        else
+            push!(humans, String(login))
+        end
+    end
+    return (join(humans, "; "), length(humans), join(bots, "; "), length(bots))
+end
+
+# ---------------------------------------------------------------------------
+# Issues, PRs, releases, activity
+# ---------------------------------------------------------------------------
+
+"""
+    get_issue_counts(owner, repo)
+
+(open_issues, closed_issues), excluding pull requests.
+"""
+function get_issue_counts(owner, repo)
+    items = something(github_paginate("/repos/$owner/$repo/issues?state=all"), Any[])
+    open_count = 0
+    closed_count = 0
+    for item in items
+        haskey(item, :pull_request) && continue
+        json_get(item, :state) == "open" ? (open_count += 1) : (closed_count += 1)
+    end
+    return open_count, closed_count
+end
+
+"""
+    get_pr_stats(owner, repo)
+
+Open and closed PR counts plus the average days from opening to merge.
+"""
+function get_pr_stats(owner, repo)
+    prs = something(github_paginate("/repos/$owner/$repo/pulls?state=all"), Any[])
+    open_count = 0
+    closed_count = 0
+    merge_days = Float64[]
+    for pr in prs
+        if json_get(pr, :state) == "open"
+            open_count += 1
+            continue
+        end
+        closed_count += 1
+        created = parse_github_datetime(json_get(pr, :created_at))
+        merged = parse_github_datetime(json_get(pr, :merged_at))
+        if !isnothing(created) && !isnothing(merged)
+            d = days_between(created, merged)
+            d >= 0 && push!(merge_days, d)
+        end
+    end
+    avg = isempty(merge_days) ? missing : round(sum(merge_days) / length(merge_days); digits=2)
+    return (open=open_count, closed=closed_count, avg_merge_days=avg)
+end
+
+"""
+    resolution_rate(open, closed)
+
+Percent closed, or `missing` when there is nothing to resolve (so "no issues"
+isn't reported as "0% resolved").
+"""
+resolution_rate(open, closed) =
+    open + closed > 0 ? round(100 * closed / (open + closed); digits=1) : missing
+
+"""
+    get_releases_info(owner, repo)
+
+Number of published GitHub releases and the latest publish date.
+"""
+function get_releases_info(owner, repo)
+    rels = something(github_paginate("/repos/$owner/$repo/releases"), Any[])
+    published = filter(r -> json_get(r, :draft, false) != true, rels)
+    dates = filter(!isnothing, [json_get(r, :published_at) for r in published])
+    latest = isempty(dates) ? missing : String(maximum(String.(dates)))
+    return (count=length(published), latest_date=latest)
+end
+
+get_releases_count(owner, repo) = get_releases_info(owner, repo).count
+get_latest_release_date(owner, repo) = get_releases_info(owner, repo).latest_date
+
+"""
+    has_gh_pages_branch(owner, repo)
+
+True if the repository has a `gh-pages` branch.
+"""
+has_gh_pages_branch(owner, repo) =
+    !isnothing(github_request("/repos/$owner/$repo/branches/gh-pages"))
+
+"""
+    get_last_activity_date(owner, repo, branch)
+
+Days since the latest human activity: the newest commit on the default branch
+by a non-bot author, or the newest issue/PR opened by a non-bot user.
+Stars and forks don't count as activity.
+"""
+function get_last_activity_date(owner, repo, branch="")
+    dates = DateTime[]
+
+    branch_query = isempty(branch) ? "" : "sha=$(HTTP.escapeuri(branch))&"
+    commits = github_request("/repos/$owner/$repo/commits?$(branch_query)per_page=30")
+    if !isnothing(commits) && !isempty(commits)
+        human = findfirst(commits) do c
+            author = json_get(c, :author)
+            login = json_get(author, :login)
+            isnothing(login) || !is_bot_account(login, json_get(author, :type, "User"))
+        end
+        chosen = isnothing(human) ? nothing : commits[human]
+        d = isnothing(chosen) ? nothing : commit_datetime(chosen)
+        isnothing(d) || push!(dates, d)
+    end
+
+    issues = github_request("/repos/$owner/$repo/issues?state=all&sort=created&direction=desc&per_page=30")
+    if !isnothing(issues)
+        for item in issues
+            user = json_get(item, :user)
+            login = json_get(user, :login)
+            (isnothing(login) || is_bot_account(login, json_get(user, :type, "User"))) && continue
+            d = parse_github_datetime(json_get(item, :created_at))
+            isnothing(d) || push!(dates, d)
+            break
+        end
+    end
+
+    days_since = isempty(dates) ? missing : round(days_between(maximum(dates)); digits=1)
+    return (days_since_activity=days_since,)
+end
+
+# ---------------------------------------------------------------------------
+# Classification
+# ---------------------------------------------------------------------------
+
+"""
+    classify_maintenance_status(; archived, maintainers_count, active_maintainers_count,
+                                  days_since_activity, releases_count, requires_release)
+
+- Archived:  the repository is archived on GitHub.
+- Concept:   a package with no release yet (only when `requires_release`).
+- Active:    at least one maintainer committed in the last 6 months.
+- Inactive:  has maintainers, none active, but activity within ~18 months.
+- Abandoned: no maintainers, or no activity for ~18 months or more.
+"""
+function classify_maintenance_status(; archived::Bool, maintainers_count::Int,
+    active_maintainers_count::Int, days_since_activity, releases_count::Int,
+    requires_release::Bool)
+    archived && return "Archived"
+    requires_release && releases_count < 1 && return "Concept"
+    active_maintainers_count > 0 && return "Active"
+    days = ismissing(days_since_activity) ? Inf : days_since_activity
+    maintainers_count > 0 && days < ABANDONED_AFTER_DAYS && return "Inactive"
+    return "Abandoned"
+end
+
+"""
+    classify_package_maturity(in_registry, versions_count)
+
+Maturity tier from the number of versions registered in the General registry.
+"""
+function classify_package_maturity(in_registry::Bool, versions_count::Int)
+    !in_registry && return "Not Registered"
+    versions_count >= 20 && return "Mature"
+    versions_count >= 5 && return "Stable"
+    versions_count >= 1 && return "Early Release"
+    return "Registered (No Releases)"
+end
+
+"""
+    classify_contributor_tier(nrepos, total)
+
+- Core:       more than 500 contributions or more than 10 repos
+- Regular:    at least 100 contributions or at least 3 repos
+- Occasional: anything between Regular and One-time
+- One-time:   a single contribution to a single repository
+"""
+function classify_contributor_tier(nrepos::Int, total::Int)
+    (total > 500 || nrepos > 10) && return "Core"
+    (total >= 100 || nrepos >= 3) && return "Regular"
+    (total <= 1 && nrepos <= 1) && return "One-time"
+    return "Occasional"
+end
+
+# ---------------------------------------------------------------------------
+# README and downloads
+# ---------------------------------------------------------------------------
 
 function assess_readme_completeness(readme_content)
     isempty(readme_content) && return (
@@ -525,27 +771,27 @@ function assess_readme_completeness(readme_content)
         badges_count=0, sections_count=0, readme_size=0,
         completeness_score=0, has_code_blocks=false
     )
-    
+
     content_lower = lowercase(readme_content)
     lines = split(readme_content, '\n')
     readme_size = length(lines)
-    
-    has_install = occursin(r"##\s*(install|getting\s+started|setup)"i, readme_content)
-    has_usage = occursin(r"##\s*(usage|examples?|quick\s*start|tutorial|first\s*run)"i, readme_content)
-    has_contributing = occursin(r"##\s*contribut"i, readme_content) || 
+
+    has_install = occursin(r"^#{1,6}\s*(install|getting\s+started|setup)"im, readme_content)
+    has_usage = occursin(r"^#{1,6}\s*(usage|examples?|quick\s*start|tutorial|first\s*run)"im, readme_content)
+    has_contributing = occursin(r"^#{1,6}\s*contribut"im, readme_content) ||
                        occursin("contributing.md", content_lower)
-    
-    lists_count = count(r"^[\s]*[-*+]\s+"m, readme_content) + 
+
+    lists_count = count(r"^[\s]*[-*+]\s+"m, readme_content) +
                   count(r"^[\s]*\d+\.\s+"m, readme_content)
-    
+
     links_count = count(r"\]\(https?://"i, readme_content)
-    
-    code_blocks_count = count(r"```"i, readme_content) ÷ 2
+
+    code_blocks_count = count(r"^\s*```"m, readme_content) ÷ 2
     has_code_blocks = code_blocks_count > 0
     badges_count = count(r"(\[!\[\]\[.*?\]\](?:\[.*?\])?|\[!\[.*?\]\(.*?\)\])"i, readme_content)
-    
+
     sections_count = count(r"^##\s+"m, readme_content)
-    
+
     score = 0
     has_install && (score += 1)
     has_usage && (score += 1)
@@ -555,7 +801,7 @@ function assess_readme_completeness(readme_content)
     (code_blocks_count >= 2) && (score += 1)
     (badges_count >= 1) && (score += 1)
     (sections_count >= 4) && (score += 1)
-    
+
     return (
         has_install=has_install,
         has_usage=has_usage,
@@ -571,125 +817,35 @@ function assess_readme_completeness(readme_content)
     )
 end
 
-function get_pr_metrics(org, repo)
-    avg_merge_days = missing
-    avg_response_days = missing
-    
-    page = 1
-    all_prs = []
-    while true
-        data = github_request("/repos/$org/$repo/pulls?state=all&per_page=100&page=$page&sort=updated&direction=desc")
-        isnothing(data) && break
-        isempty(data) && break
-        append!(all_prs, data)
-        length(data) < 100 && break
-        page += 1
-    end
-    
-    if !isempty(all_prs)
-        merge_times = []
-        response_times = []
-        merge_times_sum = 0.0
-        merge_times_count = 0
-        
-        for pr in all_prs
-            merged_at = get(pr, :merged_at, nothing)
-            created_at_str = get(pr, :created_at, "")
-            updated_at_str = get(pr, :updated_at, "")
-            
-            if !isnothing(merged_at) && !isempty(merged_at)
-                try
-                    created = DateTime(string(created_at_str)[1:end-1])
-                    merged = DateTime(string(merged_at)[1:end-1])
-                    days = Dates.value(merged - created) / (1000 * 60 * 60 * 24)
-                    if days >= 0
-                        push!(merge_times, days)
-                        merge_times_sum += days
-                        merge_times_count += 1
-                    end
-                catch
-                end
-            end
-            
-            created_at_str = get(pr, :created_at, "")
-            if !isempty(created_at_str)
-                try
-                    created = DateTime(string(created_at_str)[1:end-1])
-                    now_utc = now(UTC)
-                    days_open = Dates.value(now_utc - created) / (1000 * 60 * 60 * 24)
-                    
-                    if isnothing(merged_at) || isempty(merged_at)
-                        if days_open > 60
-                            stale_pr_count += 1
-                        end
-                    end
-                    
-                    if days_open >= 0
-                        push!(response_times, min(days_open, 30.0))
-                    end
-                catch
-                end
-            end
-        end
-        
-        if !isempty(merge_times)
-            avg_merge_days = merge_times_sum / merge_times_count
-        end
-        
-        if !isempty(response_times)
-            avg_response_days = sum(response_times) / length(response_times)
-        end
-    end
-    
-    return (
-        avg_merge_days=avg_merge_days,
-        avg_response_days=avg_response_days
-    )
-end
-
 """
-    get_last_activity_date(org, repo)
+    get_package_downloads(package_name)
 
-Get days since last activity from recent events or commits.
-Returns NamedTuple with days_since_activity field.
+Monthly and total downloads from juliapkgstats.com, as (monthly, total).
+Returns (0, 0) for a package the service doesn't know, and `missing`s (with a
+warning) if the service can't be reached, so an outage isn't read as "nobody
+downloads this".
 """
-function get_last_activity_date(org, repo)
-    days_since = missing
-
-    try
-        events_data = github_request("/repos/$org/$repo/events?per_page=100")
-        if !isnothing(events_data) && !isempty(events_data)
-            last_event = events_data[1]
-            created_at_str = get(last_event, :created_at, "")
-            if !isempty(created_at_str)
-                try
-                    last_activity = DateTime(string(created_at_str)[1:end-1])
-                    now_utc = now(UTC)
-                    days_since = Dates.value(now_utc - last_activity) / (1000 * 60 * 60 * 24)
-                catch
-                end
+function get_package_downloads(package_name)
+    pkg = replace(package_name, r"\.jl$" => "")
+    results = Union{Int,Missing}[]
+    for kind in ("monthly_downloads", "total_downloads")
+        url = "https://juliapkgstats.com/api/v1/$kind/$pkg"
+        value = try
+            resp = http_get_with_retry(url)
+            if resp.status == 200
+                data = JSON3.read(resp.body)
+                parse(Int, replace(string(get(data, :total_requests, "0")), "," => ""))
+            elseif resp.status == 404
+                0
+            else
+                @warn "juliapkgstats returned $(resp.status) for $pkg ($kind)"
+                missing
             end
+        catch e
+            @warn "Could not fetch $kind for $pkg" exception = e
+            missing
         end
-    catch
+        push!(results, value)
     end
-
-    if ismissing(days_since)
-        try
-            commits_data = github_request("/repos/$org/$repo/commits?per_page=1")
-            if !isnothing(commits_data) && !isempty(commits_data)
-                commit = commits_data[1]
-                commit_info = get(commit, :commit, Dict())
-                committer = get(commit_info, :committer, Dict())
-                date_str = get(committer, :date, "")
-                if !isempty(date_str)
-                    last_activity = DateTime(string(date_str)[1:end-1])
-                    now_utc = now(UTC)
-                    days_since = Dates.value(now_utc - last_activity) / (1000 * 60 * 60 * 24)
-                end
-            end
-        catch
-        end
-    end
-
-    return (days_since_activity=days_since,)
+    return (results[1], results[2])
 end

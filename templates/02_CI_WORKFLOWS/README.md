@@ -1,4 +1,4 @@
-# CI Workflows for JuliaHealth Packages
+# CI Workflows for Julia Packages
 
 This directory contains GitHub Actions workflow templates for common CI/CD tasks.
 
@@ -9,9 +9,9 @@ This directory contains GitHub Actions workflow templates for common CI/CD tasks
 
 **What it does:**
 - Tests on Ubuntu, Windows, and macOS
-- Tests Julia versions: 1.6, 1, nightly
+- Tests Julia versions: `lts` (long-term support), `1` (latest stable) and `pre` (upcoming release, Linux only)
 - Caches dependencies for faster builds
-- Runs on every push to `main` and all pull requests
+- Runs on every push to `main`, on tags, and on all pull requests
 
 **Setup:**
 1. Copy to `.github/workflows/CI.yml` in your repo
@@ -32,10 +32,10 @@ This directory contains GitHub Actions workflow templates for common CI/CD tasks
 2. Set up Documenter key:
    ```julia
    using DocumenterTools
-   DocumenterTools.genkeys(user="JuliaHealth", repo="YourPackage.jl")
+   DocumenterTools.genkeys(user="YourOrg", repo="YourPackage.jl")
    ```
-3. Add the **public key** to `docs/make.jl`
-4. Add the **private key** as `DOCUMENTER_KEY` secret in GitHub repo settings
+3. Add the **public key** as a deploy key with write access (repo Settings > Deploy keys)
+4. Add the **private key** as the `DOCUMENTER_KEY` secret (repo Settings > Secrets and variables > Actions)
 5. Enable GitHub Pages in repo settings (source: `gh-pages` branch)
 
 **Requirements:**
@@ -53,10 +53,11 @@ This directory contains GitHub Actions workflow templates for common CI/CD tasks
 **Setup:**
 1. Copy to `.github/workflows/Coverage.yml`
 2. Sign up at [codecov.io](https://codecov.io) with your GitHub account
-3. Add your repository to Codecov
-4. Add coverage badge to README:
+3. Add your repository to Codecov and copy its upload token
+4. Add the token as the `CODECOV_TOKEN` repository secret
+5. Add coverage badge to README:
    ```markdown
-   [![Coverage](https://codecov.io/gh/JuliaHealth/YourPackage.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/JuliaHealth/YourPackage.jl)
+   [![Coverage](https://codecov.io/gh/YourOrg/YourPackage.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/YourOrg/YourPackage.jl)
    ```
 
 **No secrets needed** - Codecov GitHub Action works automatically for public repos

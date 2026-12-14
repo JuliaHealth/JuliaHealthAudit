@@ -105,7 +105,7 @@ save("data/visualizations/packages_style_guide_distribution.png")(p2)
 
 # TOP 15 BY STARS
 print_progress("Top 15 Packages by Stars")
-top_stars = sort(packages_df, :stars; rev=true)[1:15, [:package_name, :stars]]
+top_stars = top_rows(packages_df, :stars, 15)[:, [:package_name, :stars]]
 save("data/visualizations/packages_top15_stars.png")(
     @vlplot(
         :bar,
@@ -122,9 +122,7 @@ save("data/visualizations/packages_top15_stars.png")(
 
 # TOP 15 BY MONTHLY DOWNLOADS
 print_progress("Top 15 Packages by Monthly Downloads")
-top_monthly_downloads = sort(packages_df, :monthly_downloads; rev=true)[
-    1:15, [:package_name, :monthly_downloads]
-]
+top_monthly_downloads = top_rows(packages_df, :monthly_downloads, 15)[:, [:package_name, :monthly_downloads]]
 save("data/visualizations/packages_top15_monthly_downloads.png")(
 @vlplot(
     :bar,
@@ -140,9 +138,7 @@ save("data/visualizations/packages_top15_monthly_downloads.png")(
 
 # TOP 15 BY TOTAL DOWNLOADS
 print_progress("Top 15 Packages by Total Downloads")
-top_total_downloads = sort(packages_df, :total_downloads; rev=true)[
-    1:15, [:package_name, :total_downloads]
-]
+top_total_downloads = top_rows(packages_df, :total_downloads, 15)[:, [:package_name, :total_downloads]]
 save("data/visualizations/packages_top15_total_downloads.png")(
 @vlplot(
     :bar,
@@ -158,9 +154,7 @@ save("data/visualizations/packages_top15_total_downloads.png")(
 
 # TOP 15 BY CONTRIBUTORS
 print_progress("Top 15 Packages by Contributors")
-top_contrib = sort(packages_df, :human_contributors_count; rev=true)[
-    1:15, [:package_name, :human_contributors_count]
-]
+top_contrib = top_rows(packages_df, :human_contributors_count, 15)[:, [:package_name, :human_contributors_count]]
 save("data/visualizations/packages_top15_contributors.png")(
     @vlplot(
         :bar,
@@ -176,9 +170,7 @@ save("data/visualizations/packages_top15_contributors.png")(
 
 # TOP 15 BY RELEASES
 print_progress("Top 15 Packages by Release Count")
-top_releases = sort(packages_df, :releases_count; rev=true)[
-    1:15, [:package_name, :releases_count]
-]
+top_releases = top_rows(packages_df, :releases_count, 15)[:, [:package_name, :releases_count]]
 save("data/visualizations/packages_top_releases.png")(
     @vlplot(
         :bar,
@@ -334,9 +326,7 @@ save("data/visualizations/packages_fork_status.png")(
 
 # OPEN ISSUES vs CLOSED ISSUES (Top 15)
 print_progress("Open vs Closed Issues Comparison")
-top_issues = sort(packages_df, :open_issues_count; rev=true)[
-    1:15, [:package_name, :open_issues_count, :closed_issues_count]
-]
+top_issues = top_rows(packages_df, :open_issues_count, 15)[:, [:package_name, :open_issues_count, :closed_issues_count]]
 
 # Manually reshape for issues
 top_issues_long = DataFrame()
@@ -366,9 +356,7 @@ save("data/visualizations/packages_issues_comparison.png")(
 
 # OPEN PRS vs CLOSED PRS (Top 15)
 print_progress("Open vs Closed PRs Comparison")
-top_prs = sort(packages_df, :open_prs_count; rev=true)[
-    1:15, [:package_name, :open_prs_count, :closed_prs_count]
-]
+top_prs = top_rows(packages_df, :open_prs_count, 15)[:, [:package_name, :open_prs_count, :closed_prs_count]]
 
 # Manually reshape for PRs
 top_prs_long = DataFrame()
@@ -510,28 +498,19 @@ save("data/visualizations/packages_code_coverage.png")(
 )
 
 print_progress("Package Maturity Tiers")
-packages_df.maturity_tier = map(eachrow(packages_df)) do row
-    in_registry = row.in_general_registry
-    releases = row.releases_count
-    
-    if !in_registry
-        "Not Registered"
-    elseif releases == 0
-        "Registered (No Releases)"
-    elseif releases >= 20
-        "Mature (20+ releases)"
-    elseif releases >= 5
-        "Stable (5-19 releases)"
-    else
-        "Early Release (1-4 releases)"
-    end
-end
-
+maturity_labels = Dict(
+    "Mature" => "Mature (20+ versions)",
+    "Stable" => "Stable (5-19 versions)",
+    "Early Release" => "Early Release (1-4 versions)",
+    "Registered (No Releases)" => "Registered (No Releases)",
+    "Not Registered" => "Not Registered",
+)
+packages_df.maturity_tier = [get(maturity_labels, string(t), string(t)) for t in packages_df.package_maturity]
 maturity_counts = combine(groupby(packages_df, :maturity_tier), nrow => :count)
 maturity_order = Dict(
-    "Mature (20+ releases)" => 1,
-    "Stable (5-19 releases)" => 2,
-    "Early Release (1-4 releases)" => 3,
+    "Mature (20+ versions)" => 1,
+    "Stable (5-19 versions)" => 2,
+    "Early Release (1-4 versions)" => 3,
     "Registered (No Releases)" => 4,
     "Not Registered" => 5
 )
@@ -645,9 +624,7 @@ end
 
 # MAINTAINERS vs ACTIVE MAINTAINERS (Top 15)
 print_progress("Maintainers vs Active Maintainers Comparison")
-top_maintainers = sort(packages_df, :maintainers_count; rev=true)[
-    1:15, [:package_name, :maintainers_count, :active_maintainers_count]
-]
+top_maintainers = top_rows(packages_df, :maintainers_count, 15)[:, [:package_name, :maintainers_count, :active_maintainers_count]]
 
 maintainers_long = DataFrame()
 for row in eachrow(top_maintainers)

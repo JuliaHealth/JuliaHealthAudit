@@ -1,6 +1,6 @@
 # Package Maintenance Guide
 
-This guide helps maintainers assess package health and make decisions about maintenance status based on the JuliaHealth ecosystem audit.
+This guide helps maintainers assess package health and make decisions about maintenance status based on the ecosystem audit.
 
 ## Maintenance Status Definitions
 
@@ -8,18 +8,24 @@ Based on the audit's classification system:
 
 | Status | Criteria | What It Means |
 |--------|----------|---------------|
-| **Active** | Has active maintainers (contributed in last 6 months) | Package is actively developed and maintained |
+| **Archived** | Repository is archived on GitHub | Read-only; no further development |
+| **Concept** | No registered version and no GitHub release yet | Experimental or pre-release stage |
+| **Active** | Has active maintainers (committed in last 6 months) | Package is actively developed and maintained |
 | **Inactive** | Has maintainers but no active ones, last activity < 540 days (~18 months) | Maintainers exist but not currently engaged |
 | **Abandoned** | No maintainers OR last activity ≥ 540 days | No active maintenance, needs new ownership |
-| **Concept** | Less than 1 release | Experimental or pre-release stage |
 
-## Current JuliaHealth Landscape
+Rules are checked from top to bottom. Full definitions: [AUDIT_DIMENSIONS.md](../AUDIT_DIMENSIONS.md#maintenance-status).
 
-From the latest audit:
+## Reading Your Organization's Results
+
+The latest status of every package is in [RESULTS.md](../RESULTS.md) and
+`data/results/lists/maintenance_status.csv`. What each status calls for:
+
 - **Active packages:** Well-maintained with engaged teams
 - **Inactive packages:** Maintainers could potentially return
 - **Abandoned packages:** Need new maintainers or archival
 - **Concept packages:** Decide on development or archival
+- **Archived packages:** Nothing to do, unless someone wants to revive one
 
 ## For Active Maintainers
 
@@ -83,7 +89,7 @@ From the latest audit:
 2. Triage issues and PRs
 3. Update dependencies
 4. Fix CI failures
-5. Tag a new maintenance release
+5. Register a new version with Registrator (TagBot then creates the tag and GitHub release)
 6. Update status to "Active"
 
 #### Option 2: Find Co-Maintainers
@@ -91,8 +97,8 @@ From the latest audit:
 **Where to look:**
 - Contributors with merged PRs
 - Active issue participants
-- Julia Slack #health-and-medicine channel
-- JuliaHealth Discourse category
+- Your organization's chat and forum channels
+- **For JuliaHealth packages:** Julia Slack #health-and-medicine channel and the JuliaHealth Discourse category
 
 #### Option 3: Transfer Ownership
 
@@ -126,7 +132,7 @@ From the latest audit:
    ```
 3. Archive repository on GitHub (Settings → Archive)
 4. Keep releases available (don't delete tags)
-5. Update JuliaHealth package list
+5. Update your organization's package list, if it has one
 
 ## For Abandoned Packages
 
@@ -157,16 +163,16 @@ From the latest audit:
    - [ ] README with installation & examples
    - [ ] LICENSE file
 
-2. **Register in General Registry:**
-   ```julia
-   using LocalRegistry
-   register(YourPackage, registry="https://github.com/JuliaRegistries/General")
-   ```
+2. **Register in the General registry:**
+   - Add `[compat]` entries with upper bounds for every dependency and for `julia` (General requires them)
+   - Install the [TagBot](https://github.com/JuliaRegistries/TagBot) workflow, so the tag and GitHub release are created after registration
+   - Comment `@JuliaRegistrator register` on the commit to release ([Registrator](https://github.com/JuliaRegistries/Registrator.jl))
+   - `LocalRegistry.jl` is only for private registries, not General
 
 3. **Announce release:**
    - Post on Julia Discourse
-   - Share in JuliaHealth Slack
-   - Tweet with #JuliaLang hashtag
+   - Share in your organization's channels (**For JuliaHealth packages:** Julia Slack #health-and-medicine)
+   - Post on social media with #JuliaLang
 
 ## Maintainer Responsibilities
 
@@ -228,14 +234,14 @@ From the latest audit:
    ```
 
 3. **Cross-post to:**
-   - JuliaHealth Discourse
-   - Julia Slack #health-and-medicine
+   - Julia Discourse and your organization's channels
+   - **For JuliaHealth packages:** the JuliaHealth Discourse category and Julia Slack #health-and-medicine
    - Twitter/X with #JuliaLang
    - Package README
 
 ## Resources
 
-### JuliaHealth Audit Data
+### Audit Data
 
 Use these CSV files to assess package health:
 - `data/results/audit_packages.csv` - Full package metrics
@@ -245,8 +251,8 @@ Use these CSV files to assess package health:
 
 ## Getting Help
 
-- **GitHub Discussions**: Ask questions in [Discussions](https://github.com/JuliaHealth/PackageName.jl/discussions)
-- **Slack**: Join #health-and-medicine at julialang.slack.com
-- **Julia Discourse**: Post in [JuliaHealth category](https://discourse.julialang.org/)
+- **GitHub Discussions**: Ask questions in your package's Discussions (`https://github.com/YourOrg/PackageName.jl/discussions`)
+- **Julia Discourse**: Post on [Julia Discourse](https://discourse.julialang.org/)
+- **For JuliaHealth packages:** #health-and-medicine on [Julia Slack](https://julialang.slack.com) and the JuliaHealth category on Discourse
 
 **Remember:** It's okay to step back from maintenance. The most important thing is clear communication with users and contributors.
